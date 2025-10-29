@@ -7,12 +7,20 @@ import { ISelectableItem } from "../../../types/ISelectableItem"
 interface DropdownProps {
   title: string
   icon: React.ReactNode
+  isIconLeft: boolean
   content: ISelectableItem[]
   selectedItem: ISelectableItem
   onSelect: (item: ISelectableItem) => void
 }
 
-const Dropdown = ({ title, icon, content, selectedItem, onSelect }: DropdownProps) => {
+const Dropdown = ({
+  title,
+  icon,
+  isIconLeft = false,
+  content,
+  selectedItem,
+  onSelect,
+}: DropdownProps) => {
   const [isDropdownActive, setIsDropdownActive] = useState(false)
 
   return (
@@ -20,6 +28,7 @@ const Dropdown = ({ title, icon, content, selectedItem, onSelect }: DropdownProp
       <DropdownHeader
         title={title}
         icon={icon}
+        isIconLeft={isIconLeft}
         isDropdownActive={isDropdownActive}
         setIsDropdownActive={setIsDropdownActive}
       />

@@ -22,7 +22,7 @@ const SelectServer: React.FC = () => {
         title={selectedServer.title}
         icon={selectedServer.icon}
         content={FAKE_SERVERS}
-        contentType="server"
+        isIconLeft={true}
         selectedItem={selectedServer}
         onSelect={setSelectedServer}
       />

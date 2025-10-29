@@ -6,12 +6,13 @@ import { Link } from "react-router-dom"
 interface NavLikeDropdownProps {
   title: string
   icon: React.ReactNode
+  link: string
 }
 
-const NavLikeDropdown: React.FC<NavLikeDropdownProps> = ({ title, icon }) => {
+const NavLikeDropdown: React.FC<NavLikeDropdownProps> = ({ title, icon, link }) => {
   return (
     <Link
-      to="/rules"
+      to={link}
       className={styles.link}
     >
       <div className={styles.title}>

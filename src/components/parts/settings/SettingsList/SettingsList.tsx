@@ -13,6 +13,7 @@ import FlagUSA from "../../../../icons/flags/FlagUSA"
 import Language from "../../../../icons/language/Language"
 import { useAppDispatch, useAppSelector } from "../../../../store/hooks"
 import { switchTheme } from "../../../../store/slices/themeSwitcher.slice"
+import ConnectionKeyIcon from "../../../../icons/general/ConnectionKeyIcon"
 
 const THEMES: ITheme[] = [
   { id: 0, title: "Light", icon: <SunTheme /> },
@@ -38,14 +39,19 @@ const SettingsList: React.FC = () => {
   return (
     <div className={styles.list}>
       <NavLikeDropdown
+        title="Connection Key"
+        icon={<ConnectionKeyIcon />}
+        link="/connection-key"
+      />
+      <NavLikeDropdown
         title="Rule Settings"
         icon={<Rules />}
+        link="/rules"
       />
       <Dropdown
         title="Themes"
         icon={<Sun />}
         content={THEMES}
-        contentType="theme"
         onSelect={handleThemeSelect}
         selectedItem={selectedTheme}
       />
@@ -53,7 +59,6 @@ const SettingsList: React.FC = () => {
         title="Language"
         icon={<Language />}
         content={LANGUAGES}
-        contentType="language"
         onSelect={setSelectedLanguage}
         selectedItem={selectedLanguage}
       />

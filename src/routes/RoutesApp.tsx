@@ -4,6 +4,7 @@ import { Route, Routes } from "react-router-dom"
 import Settings from "../pages/Settings/Settings"
 import RuleSettings from "../pages/RuleSettings/RuleSettings"
 import { useThemeClass } from "../hooks/useThemeClass"
+import ConnectionKey from "../pages/ConnectionKey/ConnectionKey"
 
 const RoutesApp: React.FC = () => {
   useThemeClass()
@@ -12,6 +13,7 @@ const RoutesApp: React.FC = () => {
     { path: "/", element: <Home /> },
     { path: "/settings", element: <Settings /> },
     { path: "/rules", element: <RuleSettings /> },
+    { path: "/connection-key", element: <ConnectionKey /> },
   ]
 
   return (

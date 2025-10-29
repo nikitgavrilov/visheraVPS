@@ -5,6 +5,7 @@ import Arrow from "../../../../icons/arrows/Arrow"
 interface DropdownHeaderProps {
   title: string
   icon: React.ReactNode
+  isIconLeft: boolean
   isDropdownActive: boolean
   setIsDropdownActive: Dispatch<SetStateAction<boolean>>
 }
@@ -12,6 +13,7 @@ interface DropdownHeaderProps {
 const DropdownHeader: React.FC<DropdownHeaderProps> = ({
   title,
   icon,
+  isIconLeft = false,
   isDropdownActive,
   setIsDropdownActive,
 }) => {
@@ -26,8 +28,17 @@ const DropdownHeader: React.FC<DropdownHeaderProps> = ({
         onClick={toggleDropdown}
       >
         <div className={styles.start}>
-          <div className={styles.icon}>{icon}</div>
-          <h2 className={styles.title}>{title}</h2>
+          {isIconLeft ? (
+            <>
+              <div className={styles.icon}>{icon}</div>
+              <h2 className={styles.title}>{title}</h2>
+            </>
+          ) : (
+            <>
+              <h2 className={styles.title}>{title}</h2>
+              <div className={styles.icon}>{icon}</div>
+            </>
+          )}
         </div>
         <div className={styles.end}>
           <Arrow />
