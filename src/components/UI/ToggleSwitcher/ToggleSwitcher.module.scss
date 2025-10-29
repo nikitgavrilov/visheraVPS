@@ -1,0 +1,55 @@
+.field {
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  transition: background-color 0.3s;
+  border: 0.5px solid var(--border-color);
+  border-radius: 10px;
+  padding: 12px 8px;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  &:hover {
+    background-color: var(--hovered-bg-color);
+  }
+
+  .info {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+
+    .placeholder {
+      color: #a8a8a8;
+    }
+  }
+
+  .switcher {
+    width: 45px;
+    height: 20px;
+    background-color: #cfcfcf;
+    transition: background-color 0.3s;
+    border-radius: 12px;
+    position: relative;
+    cursor: pointer;
+
+    .circle {
+      z-index: 2;
+      position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
+      left: 2px;
+      transition: left 0.2s;
+      width: 17px;
+      height: 17px;
+      border-radius: 100%;
+      background-color: #fff;
+    }
+  }
+  .switcher.active {
+    background-color: #1ec884;
+    .circle {
+      left: 26px;
+    }
+  }
+}

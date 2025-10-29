@@ -1,0 +1,30 @@
+.info {
+  margin: 20px 0;
+  border: 0.5px solid #c8c8c8;
+  border-radius: 10px;
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  transition: 0.3s background-color;
+  padding: 12px 8px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+
+  &:hover {
+    background-color: var(--hovered-bg-color);
+  }
+
+  > * {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+
+    p.green {
+      color: #2da355;
+    }
+    .red {
+      color: #ff4545;
+    }
+  }
+}

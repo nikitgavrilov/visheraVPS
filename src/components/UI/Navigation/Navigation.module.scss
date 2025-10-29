@@ -1,0 +1,30 @@
+.nav {
+  display: flex;
+  color: var(--text-color);
+  justify-content: space-between;
+  align-items: center;
+  font-size: 18px;
+  position: relative;
+  margin: 0 0 21px 0;
+
+  .back {
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+
+    .arrow {
+      transform: rotate(180deg);
+    }
+  }
+
+  .title {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .done {
+    cursor: pointer;
+  }
+}

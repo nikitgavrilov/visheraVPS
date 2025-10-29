@@ -1,0 +1,25 @@
+.link {
+  text-decoration: none;
+  color: var(--text-color);
+  cursor: pointer;
+
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  border: 0.5px solid var(--border-color);
+  background-color: var(--bg-color);
+  transition: background-color 0.3, border 0.3s;
+  border-radius: 10px;
+  padding: 12px 8px;
+
+  &:hover {
+    background-color: var(--hovered-bg-color);
+  }
+
+  .title {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+  }
+}

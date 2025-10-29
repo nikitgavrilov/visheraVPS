@@ -1,0 +1,12 @@
+:root {
+  --text-color: #000;
+  --bg-color: #fff;
+  --hovered-bg-color: #f0f0f0;
+  --border-color: #c8c8c8;
+}
+
+body.dark {
+  --text-color: #fff;
+  --bg-color: #1c1c1c;
+  --hovered-bg-color: #2f2f2f;
+}

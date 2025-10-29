@@ -1,0 +1,48 @@
+.powerButton {
+  display: flex;
+  justify-content: center;
+  margin: 130px 0 0 0;
+
+  .circle {
+    cursor: pointer;
+    width: 100px;
+    height: 100px;
+    border-radius: 100px;
+    background-color: var(--bg-color);
+    transition: background-color 0.3s ease, box-shadow 0.3s ease;
+    box-shadow: 0 0 10px 0 rgba(0, 0, 0, 0.59);
+
+    display: flex;
+    justify-content: center;
+    align-items: center;
+
+    &:hover {
+      background-color: var(--hovered-bg-color);
+    }
+
+    .icon {
+      margin: 15px 0 0 0;
+    }
+
+    &.on {
+      background-color: #4caf50;
+      box-shadow: 0 0 20px 0 #2da355;
+      animation: fadeInScale 0.5s ease-out forwards;
+
+      .icon svg path {
+        fill: #ffffff !important;
+      }
+    }
+  }
+}
+
+@keyframes fadeInScale {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
