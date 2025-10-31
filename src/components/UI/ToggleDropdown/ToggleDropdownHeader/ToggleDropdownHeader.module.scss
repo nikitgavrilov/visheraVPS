@@ -1,0 +1,43 @@
+.header {
+  display: flex;
+  justify-content: space-between;
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  transition: background-color 0.3s;
+  border-radius: 10px;
+  border: 0.5px solid #c8c8c8;
+  padding: 12px 8px;
+  cursor: pointer;
+
+  &:hover {
+    background-color: var(--hovered-bg-color);
+  }
+
+  .start {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+
+    .icon {
+    }
+
+    .title {
+      margin: 0;
+      font-size: 14px;
+      color: #a8a8a8;
+    }
+  }
+
+  .end {
+    transition: transform 0.3s;
+  }
+}
+
+.header.active {
+  border-bottom-left-radius: 0px;
+  border-bottom-right-radius: 0px;
+
+  .end {
+    transform: rotate(270deg);
+  }
+}

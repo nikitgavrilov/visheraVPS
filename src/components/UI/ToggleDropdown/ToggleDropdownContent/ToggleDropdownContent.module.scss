@@ -1,0 +1,116 @@
+.wrapper {
+  position: relative;
+}
+
+.content {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  left: 0;
+  right: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s;
+
+  max-height: 200px;
+  overflow-y: auto;
+
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  border-left: 0.5px solid var(--border-color);
+  border-right: 0.5px solid var(--border-color);
+  border-bottom: 0.5px solid var(--border-color);
+  border-bottom-left-radius: 10px;
+  border-bottom-right-radius: 10px;
+
+  .item {
+    padding: 0;
+    margin: 0;
+    list-style: none;
+    border-top: 0.5px solid var(--border-color);
+
+    &:first-child {
+      border-top: none;
+    }
+
+    // Убираем внешние рамки у ToggleSwitcher
+    :global(.field) {
+      border: none;
+      border-radius: 0;
+      padding: 12px 8px;
+      background-color: transparent;
+
+      &:hover {
+        background-color: var(--hovered-bg-color);
+      }
+    }
+
+    // Стилизуем info внутри ToggleSwitcher
+    :global(.info) {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+
+      .icon {
+        width: 24px;
+        height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+
+        svg {
+          width: 100%;
+          height: 100%;
+          fill: currentColor;
+        }
+      }
+
+      .text {
+        font-size: 16px;
+        font-weight: 400;
+      }
+
+      .placeholder {
+        font-size: 14px;
+        color: #a8a8a8;
+      }
+    }
+
+    // Стилизуем переключатель
+    :global(.switcher) {
+      width: 45px;
+      height: 20px;
+      background-color: #cfcfcf;
+      transition: background-color 0.3s;
+      border-radius: 12px;
+      position: relative;
+      cursor: pointer;
+
+      .circle {
+        z-index: 2;
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        left: 2px;
+        transition: left 0.2s;
+        width: 17px;
+        height: 17px;
+        border-radius: 100%;
+        background-color: #fff;
+      }
+    }
+
+    :global(.switcher.active) {
+      background-color: #1ec884;
+
+      .circle {
+        left: 26px;
+      }
+    }
+  }
+}
+
+.content.active {
+  opacity: 1;
+  pointer-events: all;
+}

@@ -3,6 +3,10 @@ import styles from "./CustomRule.module.scss"
 import ToggleSwitcher from "../../../UI/ToggleSwitcher/ToggleSwitcher"
 import { IRule } from "../../../../types/IRule"
 import CustomInput from "../../../UI/CustomInput/CustomInput"
+import ToggleDropdown from "../../../UI/ToggleDropdown/ToggleDropdown"
+import { IToggleItem } from "../../../../types/IToggleItem"
+import TwitchIcon from "../../../../icons/general/TwitchIcon"
+import SpotifyIcon from "../../../../icons/general/SpotifyIcon"
 
 const DEFAULT_DATA: IRule = {
   domainName: "",
@@ -11,8 +15,29 @@ const DEFAULT_DATA: IRule = {
   IPCidr: "",
 }
 
+const DEFAULT_PROCESSES: IToggleItem[] = [
+  {
+    id: 0,
+    icon: <TwitchIcon />,
+    isEnabled: false,
+    title: "Twitch",
+  },
+  {
+    id: 1,
+    icon: <SpotifyIcon />,
+    isEnabled: false,
+    title: "Spotify",
+  },
+]
+
 const CustomRule: React.FC = () => {
   const [data, setData] = useState<IRule>(DEFAULT_DATA)
+  const [processes, setProcesses] = useState<IToggleItem[]>(DEFAULT_PROCESSES)
+  const [isRuleConfigurationActive, setIsRuleConfigurationActive] = useState(false)
+
+  const handleToggle = (id: string | number, isEnabled: boolean) => {
+    setProcesses(prev => prev.map(item => (item.id === id ? { ...item, isEnabled } : item)))
+  }
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault()
@@ -24,11 +49,32 @@ const CustomRule: React.FC = () => {
       onSubmit={handleFormSubmit}
       className={styles.form}
     >
-      <ToggleSwitcher
-        title="Ru-region"
-        placeholder="(auto rule set)"
-      />
+      <div className={styles.field}>
+        <ToggleSwitcher
+          title="Ru-region"
+          placeholder="(auto rule set)"
+          isActive={isRuleConfigurationActive}
+          onToggle={setIsRuleConfigurationActive}
+        />
+      </div>
       <h2 className={styles.title}>Custom Rule Set</h2>
+      <div className={styles.field}>
+        <ToggleDropdown
+          title="Process Name"
+          items={processes}
+          onToggle={handleToggle}
+        />
+      </div>
+      <div className={styles.field}>
+        <CustomInput
+          type="text"
+          placeholder="Process Name Custom"
+          value={data.processName}
+          onChange={(e: ChangeEvent<HTMLInputElement>) =>
+            setData({ ...data, processName: e.target.value })
+          }
+        />
+      </div>
       <div className={styles.field}>
         <CustomInput
           type="text"
@@ -36,16 +82,6 @@ const CustomRule: React.FC = () => {
           value={data.domainName}
           onChange={(e: ChangeEvent<HTMLInputElement>) =>
             setData({ ...data, domainName: e.target.value })
-          }
-        />
-      </div>
-      <div className={styles.field}>
-        <CustomInput
-          type="text"
-          placeholder="Process Name"
-          value={data.processName}
-          onChange={(e: ChangeEvent<HTMLInputElement>) =>
-            setData({ ...data, processName: e.target.value })
           }
         />
       </div>

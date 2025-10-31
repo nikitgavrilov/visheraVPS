@@ -2,7 +2,6 @@
   background-color: var(--bg-color);
   color: var(--text-color);
   transition: background-color 0.3s;
-  border: 0.5px solid var(--border-color);
   border-radius: 10px;
   padding: 12px 8px;
 
@@ -16,10 +15,30 @@
 
   .info {
     display: flex;
-    gap: 5px;
+    gap: 10px;
     align-items: center;
 
+    .icon {
+      width: 24px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      svg {
+        width: 100%;
+        height: 100%;
+        fill: currentColor;
+      }
+    }
+
+    .text {
+      font-size: 16px;
+      font-weight: 400;
+    }
+
     .placeholder {
+      font-size: 14px;
       color: #a8a8a8;
     }
   }
@@ -46,8 +65,10 @@
       background-color: #fff;
     }
   }
+
   .switcher.active {
     background-color: #1ec884;
+
     .circle {
       left: 26px;
     }
