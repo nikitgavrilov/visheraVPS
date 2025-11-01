@@ -1,4 +1,4 @@
-import React, { ChangeEvent, FormEvent, useState } from "react"
+import React, { ChangeEvent, FormEvent, useEffect, useState } from "react"
 import styles from "./CustomRule.module.scss"
 import ToggleSwitcher from "../../../UI/ToggleSwitcher/ToggleSwitcher"
 import { IRule } from "../../../../types/IRule"
@@ -7,6 +7,8 @@ import ToggleDropdown from "../../../UI/ToggleDropdown/ToggleDropdown"
 import { IToggleItem } from "../../../../types/IToggleItem"
 import TwitchIcon from "../../../../icons/general/TwitchIcon"
 import SpotifyIcon from "../../../../icons/general/SpotifyIcon"
+import DiscordIcon from "../../../../icons/general/DiscordIcon"
+import YoutubeIcon from "../../../../icons/general/YoutubeIcon"
 
 const DEFAULT_DATA: IRule = {
   domainName: "",
@@ -28,6 +30,18 @@ const DEFAULT_PROCESSES: IToggleItem[] = [
     isEnabled: false,
     title: "Spotify",
   },
+  {
+    id: 2,
+    icon: <DiscordIcon />,
+    isEnabled: false,
+    title: "Discord",
+  },
+  {
+    id: 3,
+    icon: <YoutubeIcon />,
+    isEnabled: false,
+    title: "YouTube",
+  },
 ]
 
 const CustomRule: React.FC = () => {
@@ -38,6 +52,10 @@ const CustomRule: React.FC = () => {
   const handleToggle = (id: string | number, isEnabled: boolean) => {
     setProcesses(prev => prev.map(item => (item.id === id ? { ...item, isEnabled } : item)))
   }
+
+  useEffect(() => {
+    console.log(processes)
+  }, [processes])
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault()

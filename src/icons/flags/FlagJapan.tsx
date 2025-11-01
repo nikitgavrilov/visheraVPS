@@ -4,7 +4,7 @@ const FlagJapan: React.FC = () => {
   return (
     <svg
       width="32"
-      height="24"
+      height="23"
       viewBox="0 0 32 24"
       fill="none"
     >
