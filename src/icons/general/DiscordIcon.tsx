@@ -3,8 +3,8 @@ import React from "react"
 const DiscordIcon: React.FC = () => {
   return (
     <svg
-      width="21"
-      height="16"
+      width="25"
+      height="25"
       viewBox="0 0 21 16"
       fill="none"
     >

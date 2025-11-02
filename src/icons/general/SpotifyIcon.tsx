@@ -3,8 +3,8 @@ import React from "react"
 const SpotifyIcon: React.FC = () => {
   return (
     <svg
-      width="21"
-      height="21"
+      width="25"
+      height="25"
       viewBox="0 0 21 21"
       fill="none"
     >
