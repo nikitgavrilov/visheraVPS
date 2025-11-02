@@ -1,3 +1,10 @@
+.wrapper.inactive {
+  .header {
+    background-color: #111;
+    pointer-events: none;
+  }
+}
+
 .header {
   display: flex;
   justify-content: space-between;

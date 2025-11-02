@@ -8,9 +8,15 @@ interface ToggleDropdownProps {
   title: string
   items: IToggleItem[]
   onToggle: (id: string | number, isEnabled: boolean) => void
+  isRuleConfigurationActive: boolean
 }
 
-const ToggleDropdown = ({ title, items, onToggle }: ToggleDropdownProps) => {
+const ToggleDropdown = ({
+  title,
+  items,
+  onToggle,
+  isRuleConfigurationActive,
+}: ToggleDropdownProps) => {
   const [isDropdownActive, setIsDropdownActive] = useState(false)
 
   return (
@@ -20,6 +26,7 @@ const ToggleDropdown = ({ title, items, onToggle }: ToggleDropdownProps) => {
         items={items}
         isDropdownActive={isDropdownActive}
         setIsDropdownActive={setIsDropdownActive}
+        isRuleConfigurationActive={isRuleConfigurationActive}
       />
       <ToggleDropdownContent
         isDropdownActive={isDropdownActive}

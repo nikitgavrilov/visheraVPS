@@ -78,9 +78,9 @@ const CustomRule: React.FC = () => {
     >
       <div className={styles.field}>
         <ToggleSwitcher
-          title="Ru-region"
-          placeholder="(auto rule set)"
-          isActive={isRuleConfigurationActive}
+          title="Rule Configuration"
+          placeholder="(custom)"
+          isRuleConfigurationActive={isRuleConfigurationActive}
           onToggle={setIsRuleConfigurationActive}
         />
       </div>
@@ -90,11 +90,13 @@ const CustomRule: React.FC = () => {
           title="Process Name"
           items={processes}
           onToggle={handleToggle}
+          isRuleConfigurationActive={isRuleConfigurationActive}
         />
       </div>
       <div className={styles.field}>
         <CustomInput
           type="text"
+          isRuleConfigurationActive={isRuleConfigurationActive}
           placeholder="Process Name Custom"
           value={data.processName}
           onChange={(e: ChangeEvent<HTMLInputElement>) =>
@@ -105,6 +107,7 @@ const CustomRule: React.FC = () => {
       <div className={styles.field}>
         <CustomInput
           type="text"
+          isRuleConfigurationActive={isRuleConfigurationActive}
           placeholder="Domain Name"
           value={data.domainName}
           onChange={(e: ChangeEvent<HTMLInputElement>) =>
@@ -115,6 +118,7 @@ const CustomRule: React.FC = () => {
       <div className={styles.field}>
         <CustomInput
           type="text"
+          isRuleConfigurationActive={isRuleConfigurationActive}
           placeholder="Rule Set"
           value={data.ruleSet}
           onChange={(e: ChangeEvent<HTMLInputElement>) =>
@@ -125,6 +129,7 @@ const CustomRule: React.FC = () => {
       <div className={styles.field}>
         <CustomInput
           type="text"
+          isRuleConfigurationActive={isRuleConfigurationActive}
           placeholder="IP Cidr"
           value={data.IPCidr}
           onChange={(e: ChangeEvent<HTMLInputElement>) =>
