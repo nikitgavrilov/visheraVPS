@@ -17,6 +17,7 @@ const ToggleDropdown = ({ title, items, onToggle }: ToggleDropdownProps) => {
     <div className={styles.dropdown}>
       <ToggleDropdownHeader
         title={title}
+        items={items}
         isDropdownActive={isDropdownActive}
         setIsDropdownActive={setIsDropdownActive}
       />

@@ -17,36 +17,40 @@ const DEFAULT_DATA: IRule = {
   IPCidr: "",
 }
 
-const DEFAULT_PROCESSES: IToggleItem[] = [
-  {
-    id: 0,
-    icon: <TwitchIcon />,
-    isEnabled: false,
-    title: "Twitch",
-  },
-  {
-    id: 1,
-    icon: <SpotifyIcon />,
-    isEnabled: false,
-    title: "Spotify",
-  },
-  {
-    id: 2,
-    icon: <DiscordIcon />,
-    isEnabled: false,
-    title: "Discord",
-  },
-  {
-    id: 3,
-    icon: <YoutubeIcon />,
-    isEnabled: false,
-    title: "YouTube",
-  },
+const PROCESSES_TEMPLATE: Omit<IToggleItem, "isEnabled">[] = [
+  { id: 0, icon: <TwitchIcon />, title: "Twitch" },
+  { id: 1, icon: <SpotifyIcon />, title: "Spotify" },
+  { id: 2, icon: <DiscordIcon />, title: "Discord" },
+  { id: 3, icon: <YoutubeIcon />, title: "YouTube" },
+  { id: 4, icon: <DiscordIcon />, title: "Discord" },
+  { id: 5, icon: <YoutubeIcon />, title: "YouTube" },
 ]
+
+const STORAGE_KEY = "custom-rule-processes"
 
 const CustomRule: React.FC = () => {
   const [data, setData] = useState<IRule>(DEFAULT_DATA)
-  const [processes, setProcesses] = useState<IToggleItem[]>(DEFAULT_PROCESSES)
+
+  const [processes, setProcesses] = useState<IToggleItem[]>(() => {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    if (!saved) {
+      return PROCESSES_TEMPLATE.map(item => ({ ...item, isEnabled: false }))
+    }
+
+    try {
+      const savedStates: { id: string | number; isEnabled: boolean }[] = JSON.parse(saved)
+      const savedMap = new Map(savedStates.map(s => [s.id, s.isEnabled]))
+
+      return PROCESSES_TEMPLATE.map(item => ({
+        ...item,
+        isEnabled: savedMap.has(item.id) ? savedMap.get(item.id)! : false,
+      }))
+    } catch (e) {
+      console.warn("Failed to parse saved processes, using defaults", e)
+      return PROCESSES_TEMPLATE.map(item => ({ ...item, isEnabled: false }))
+    }
+  })
+
   const [isRuleConfigurationActive, setIsRuleConfigurationActive] = useState(false)
 
   const handleToggle = (id: string | number, isEnabled: boolean) => {
@@ -54,7 +58,12 @@ const CustomRule: React.FC = () => {
   }
 
   useEffect(() => {
-    console.log(processes)
+    const serializable = processes.map(({ id, isEnabled }) => ({ id, isEnabled }))
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable))
+    } catch (e) {
+      console.warn("Failed to save processes to localStorage", e)
+    }
   }, [processes])
 
   const handleFormSubmit = (e: FormEvent) => {

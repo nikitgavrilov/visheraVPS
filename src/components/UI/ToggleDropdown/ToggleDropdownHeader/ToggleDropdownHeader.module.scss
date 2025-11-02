@@ -17,14 +17,35 @@
     display: flex;
     align-items: center;
     gap: 10px;
-
-    .icon {
-    }
+    max-width: 300px;
+    overflow: hidden;
 
     .title {
       margin: 0;
       font-size: 14px;
       color: #a8a8a8;
+    }
+
+    .enabledServicesContainer {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 100%;
+
+      .serviceItem {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+
+        .serviceName {
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+      }
     }
   }
 
