@@ -1,3 +1,14 @@
+.wrapper {
+  &.disabled {
+    opacity: 0.5;
+    position: none;
+
+    .header {
+      cursor: not-allowed;
+    }
+  }
+}
+
 .header {
   display: flex;
   justify-content: space-between;

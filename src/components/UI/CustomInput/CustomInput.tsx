@@ -6,16 +6,24 @@ interface CustomInputProps {
   placeholder: string
   value: string
   onChange: (e: ChangeEvent<HTMLInputElement>) => void
+  disabled: boolean
 }
 
-const CustomInput: React.FC<CustomInputProps> = ({ type, placeholder, value, onChange }) => {
+const CustomInput: React.FC<CustomInputProps> = ({
+  type,
+  placeholder,
+  value,
+  onChange,
+  disabled,
+}) => {
   return (
     <input
-      className={styles.input}
+      className={disabled ? `${styles.input} ${styles.disabled}` : styles.input}
       type={type}
       placeholder={placeholder}
       value={value}
       onChange={onChange}
+      disabled={disabled}
     />
   )
 }

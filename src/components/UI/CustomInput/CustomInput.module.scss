@@ -1,11 +1,7 @@
 .input {
-  &.inactive {
-    background: #111;
-
-    &:hover,
-    &:focus {
-      background-color: #111;
-    }
+  &.disabled {
+    opacity: 0.5;
+    pointer-events: none;
   }
 
   display: block;

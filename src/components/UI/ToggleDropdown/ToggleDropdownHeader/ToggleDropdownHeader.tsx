@@ -8,6 +8,7 @@ interface ToggleDropdownHeaderProps {
   items: IToggleItem[]
   isDropdownActive: boolean
   setIsDropdownActive: Dispatch<SetStateAction<boolean>>
+  disabled: boolean
 }
 
 const ToggleDropdownHeader: React.FC<ToggleDropdownHeaderProps> = ({
@@ -15,9 +16,12 @@ const ToggleDropdownHeader: React.FC<ToggleDropdownHeaderProps> = ({
   items,
   isDropdownActive,
   setIsDropdownActive,
+  disabled,
 }) => {
   const toggleDropdown = () => {
-    setIsDropdownActive(!isDropdownActive)
+    if (!disabled) {
+      setIsDropdownActive(!isDropdownActive)
+    }
   }
 
   const hasEnabledItem = items.some(item => item.isEnabled)
@@ -35,7 +39,7 @@ const ToggleDropdownHeader: React.FC<ToggleDropdownHeaderProps> = ({
     ))
 
   return (
-    <div className={styles.wrapper}>
+    <div className={`${styles.wrapper} ${disabled ? styles.disabled : ""}`}>
       <div
         className={`${styles.header} ${isDropdownActive ? styles.active : ""}`}
         onClick={toggleDropdown}

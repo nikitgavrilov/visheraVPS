@@ -8,10 +8,17 @@ interface ToggleDropdownProps {
   title: string
   items: IToggleItem[]
   onToggle: (id: string | number, isEnabled: boolean) => void
+  disabled?: boolean // ✅ новое свойство
 }
 
-const ToggleDropdown = ({ title, items, onToggle }: ToggleDropdownProps) => {
+const ToggleDropdown = ({ title, items, onToggle, disabled = false }: ToggleDropdownProps) => {
   const [isDropdownActive, setIsDropdownActive] = useState(false)
+
+  const toggleDropdown = () => {
+    if (!disabled) {
+      setIsDropdownActive(prev => !prev)
+    }
+  }
 
   return (
     <div className={styles.dropdown}>
@@ -19,7 +26,8 @@ const ToggleDropdown = ({ title, items, onToggle }: ToggleDropdownProps) => {
         title={title}
         items={items}
         isDropdownActive={isDropdownActive}
-        setIsDropdownActive={setIsDropdownActive}
+        setIsDropdownActive={toggleDropdown}
+        disabled={disabled}
       />
       <ToggleDropdownContent
         isDropdownActive={isDropdownActive}

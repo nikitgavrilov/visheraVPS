@@ -26,13 +26,14 @@ const PROCESSES_TEMPLATE: Omit<IToggleItem, "isEnabled">[] = [
   { id: 5, icon: <YoutubeIcon />, title: "YouTube" },
 ]
 
-const STORAGE_KEY = "custom-rule-processes"
+const PROCESSES_STORAGE_KEY = "custom-rule-processes"
+const ACTIVE_STORAGE_KEY = "custom-rule-active"
 
 const CustomRule: React.FC = () => {
   const [data, setData] = useState<IRule>(DEFAULT_DATA)
 
   const [processes, setProcesses] = useState<IToggleItem[]>(() => {
-    const saved = localStorage.getItem(STORAGE_KEY)
+    const saved = localStorage.getItem(PROCESSES_STORAGE_KEY)
     if (!saved) {
       return PROCESSES_TEMPLATE.map(item => ({ ...item, isEnabled: false }))
     }
@@ -51,24 +52,42 @@ const CustomRule: React.FC = () => {
     }
   })
 
-  const [isRuleConfigurationActive, setIsRuleConfigurationActive] = useState(false)
+  const [isRuleConfigurationActive, setIsRuleConfigurationActive] = useState<boolean>(() => {
+    const saved = localStorage.getItem(ACTIVE_STORAGE_KEY)
+    if (saved === null) return false
+    return saved === "true"
+  })
 
   const handleToggle = (id: string | number, isEnabled: boolean) => {
+    if (!isRuleConfigurationActive) return
     setProcesses(prev => prev.map(item => (item.id === id ? { ...item, isEnabled } : item)))
   }
 
   useEffect(() => {
     const serializable = processes.map(({ id, isEnabled }) => ({ id, isEnabled }))
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable))
+      localStorage.setItem(PROCESSES_STORAGE_KEY, JSON.stringify(serializable))
     } catch (e) {
       console.warn("Failed to save processes to localStorage", e)
     }
   }, [processes])
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(ACTIVE_STORAGE_KEY, String(isRuleConfigurationActive))
+    } catch (e) {
+      console.warn("Failed to save active state to localStorage", e)
+    }
+  }, [isRuleConfigurationActive])
+
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault()
     console.log(data)
+  }
+
+  const handleInputChange = (field: keyof IRule) => (e: ChangeEvent<HTMLInputElement>) => {
+    if (!isRuleConfigurationActive) return
+    setData(prev => ({ ...prev, [field]: e.target.value }))
   }
 
   return (
@@ -90,6 +109,7 @@ const CustomRule: React.FC = () => {
           title="Process Name"
           items={processes}
           onToggle={handleToggle}
+          disabled={!isRuleConfigurationActive}
         />
       </div>
       <div className={styles.field}>
@@ -97,9 +117,8 @@ const CustomRule: React.FC = () => {
           type="text"
           placeholder="Process Name Custom"
           value={data.processName}
-          onChange={(e: ChangeEvent<HTMLInputElement>) =>
-            setData({ ...data, processName: e.target.value })
-          }
+          onChange={handleInputChange("processName")}
+          disabled={!isRuleConfigurationActive}
         />
       </div>
       <div className={styles.field}>
@@ -107,9 +126,8 @@ const CustomRule: React.FC = () => {
           type="text"
           placeholder="Domain Name"
           value={data.domainName}
-          onChange={(e: ChangeEvent<HTMLInputElement>) =>
-            setData({ ...data, domainName: e.target.value })
-          }
+          onChange={handleInputChange("domainName")}
+          disabled={!isRuleConfigurationActive}
         />
       </div>
       <div className={styles.field}>
@@ -117,9 +135,8 @@ const CustomRule: React.FC = () => {
           type="text"
           placeholder="Rule Set"
           value={data.ruleSet}
-          onChange={(e: ChangeEvent<HTMLInputElement>) =>
-            setData({ ...data, ruleSet: e.target.value })
-          }
+          onChange={handleInputChange("ruleSet")}
+          disabled={!isRuleConfigurationActive}
         />
       </div>
       <div className={styles.field}>
@@ -127,9 +144,8 @@ const CustomRule: React.FC = () => {
           type="text"
           placeholder="IP Cidr"
           value={data.IPCidr}
-          onChange={(e: ChangeEvent<HTMLInputElement>) =>
-            setData({ ...data, IPCidr: e.target.value })
-          }
+          onChange={handleInputChange("IPCidr")}
+          disabled={!isRuleConfigurationActive}
         />
       </div>
     </form>
