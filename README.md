@@ -19,11 +19,11 @@
 
 1) Клонируйте проект на свое устройство:
 ```sh
-git clone https://github.com/nikitgavrilov/visheraVPS
+git clone https://github.com/nikitgavrilov/Vishera
 ```
 2) Перейдите в директорию клонированного проекта:
 ```sh
-cd visheraVPS
+cd Vishera
 ```
 3) Установите node_modules:
 ```sh
