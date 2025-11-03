@@ -49,6 +49,7 @@ const SettingsList: React.FC = () => {
         link="/rules"
       />
       <Dropdown
+        isIconLeft={false}
         title="Themes"
         icon={<Sun />}
         content={THEMES}
@@ -56,6 +57,7 @@ const SettingsList: React.FC = () => {
         selectedItem={selectedTheme}
       />
       <Dropdown
+        isIconLeft={false}
         title="Language"
         icon={<Language />}
         content={LANGUAGES}

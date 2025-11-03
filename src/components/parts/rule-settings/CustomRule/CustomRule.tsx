@@ -97,8 +97,8 @@ const CustomRule: React.FC = () => {
     >
       <div className={styles.field}>
         <ToggleSwitcher
-          title="Ru-region"
-          placeholder="(auto rule set)"
+          title="Rule Configuration"
+          placeholder="(custom)"
           isActive={isRuleConfigurationActive}
           onToggle={setIsRuleConfigurationActive}
         />

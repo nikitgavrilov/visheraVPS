@@ -1,10 +1,11 @@
-import React from "react"
-import Home from "../pages/Home/Home"
+import React, { lazy } from "react"
 import { Route, Routes } from "react-router-dom"
-import Settings from "../pages/Settings/Settings"
-import RuleSettings from "../pages/RuleSettings/RuleSettings"
 import { useThemeClass } from "../hooks/useThemeClass"
-import ConnectionKey from "../pages/ConnectionKey/ConnectionKey"
+
+const Home = lazy(() => import("./../pages/Home/Home"))
+const Settings = lazy(() => import("./../pages/Settings/Settings"))
+const RuleSettings = lazy(() => import("./../pages/RuleSettings/RuleSettings"))
+const ConnectionKey = lazy(() => import("./../pages/ConnectionKey/ConnectionKey"))
 
 const RoutesApp: React.FC = () => {
   useThemeClass()

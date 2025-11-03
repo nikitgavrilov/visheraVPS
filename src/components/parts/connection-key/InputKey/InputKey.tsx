@@ -11,6 +11,7 @@ const InputKey: React.FC = () => {
       <CustomInput
         type="text"
         placeholder="Key"
+        disabled={false}
         value={key}
         onChange={(e: ChangeEvent<HTMLInputElement>) => setKey(e.target.value)}
       />
