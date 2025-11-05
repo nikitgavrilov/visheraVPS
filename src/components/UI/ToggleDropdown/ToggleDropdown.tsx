@@ -8,7 +8,7 @@ interface ToggleDropdownProps {
   title: string
   items: IToggleItem[]
   onToggle: (id: string | number, isEnabled: boolean) => void
-  disabled?: boolean // ✅ новое свойство
+  disabled?: boolean
 }
 
 const ToggleDropdown = ({ title, items, onToggle, disabled = false }: ToggleDropdownProps) => {
@@ -33,6 +33,7 @@ const ToggleDropdown = ({ title, items, onToggle, disabled = false }: ToggleDrop
         isDropdownActive={isDropdownActive}
         items={items}
         onToggle={onToggle}
+        disabled={disabled}
       />
     </div>
   )

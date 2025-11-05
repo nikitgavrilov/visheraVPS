@@ -7,6 +7,7 @@ interface ToggleSwitcherProps {
   icon?: React.ReactNode
   isActive: boolean
   onToggle: (isActive: boolean) => void
+  disabled?: boolean
 }
 
 const ToggleSwitcher: React.FC<ToggleSwitcherProps> = ({
@@ -15,9 +16,12 @@ const ToggleSwitcher: React.FC<ToggleSwitcherProps> = ({
   icon,
   isActive,
   onToggle,
+  disabled = false,
 }) => {
   const handleClick = () => {
-    onToggle(!isActive)
+    if (!disabled) {
+      onToggle(!isActive)
+    }
   }
 
   return (
@@ -29,7 +33,9 @@ const ToggleSwitcher: React.FC<ToggleSwitcherProps> = ({
       </div>
       <div
         onClick={handleClick}
-        className={isActive ? `${styles.switcher} ${styles.active}` : styles.switcher}
+        className={`${styles.switcher} ${isActive ? styles.active : ""} ${
+          disabled ? styles.disabled : ""
+        }`}
       >
         <div className={styles.circle} />
       </div>

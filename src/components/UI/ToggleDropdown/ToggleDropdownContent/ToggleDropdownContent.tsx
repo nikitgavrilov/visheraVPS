@@ -6,12 +6,14 @@ interface ToggleDropdownContentProps {
   items: IToggleItem[]
   isDropdownActive: boolean
   onToggle: (id: string | number, isEnabled: boolean) => void
+  disabled?: boolean
 }
 
 const ToggleDropdownContent = ({
   items,
   isDropdownActive,
   onToggle,
+  disabled,
 }: ToggleDropdownContentProps) => {
   return (
     <div className={styles.wrapper}>
@@ -26,6 +28,7 @@ const ToggleDropdownContent = ({
               icon={item.icon}
               isActive={item.isEnabled}
               onToggle={isActive => onToggle(item.id, isActive)}
+              disabled={disabled}
             />
           </li>
         ))}

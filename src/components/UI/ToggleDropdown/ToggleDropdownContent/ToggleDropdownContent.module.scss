@@ -33,19 +33,17 @@
       border-top: none;
     }
 
-    // Убираем внешние рамки у ToggleSwitcher
     :global(.field) {
       border: none;
       border-radius: 0;
       padding: 12px 8px;
       background-color: transparent;
 
-      &:hover {
+      &:hover:not(.disabled) {
         background-color: var(--hovered-bg-color);
       }
     }
 
-    // Стилизуем info внутри ToggleSwitcher
     :global(.info) {
       display: flex;
       align-items: center;
@@ -76,7 +74,6 @@
       }
     }
 
-    // Стилизуем переключатель
     :global(.switcher) {
       width: 45px;
       height: 20px;
@@ -106,6 +103,11 @@
       .circle {
         left: 26px;
       }
+    }
+
+    :global(.switcher.disabled) {
+      opacity: 0.5;
+      cursor: not-allowed;
     }
   }
 }

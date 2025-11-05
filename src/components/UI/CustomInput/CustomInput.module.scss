@@ -1,9 +1,4 @@
 .input {
-  &.disabled {
-    opacity: 0.5;
-    pointer-events: none;
-  }
-
   display: block;
   width: 100%;
   box-sizing: border-box;
@@ -15,8 +10,15 @@
   border-radius: 10px;
   outline: none;
   padding: 12px 8px;
-  &:hover,
-  &:focus {
+
+  &:hover:not(:disabled),
+  &:focus:not(:disabled) {
     background-color: var(--hovered-bg-color);
+  }
+
+  &.disabled {
+    opacity: 0.5;
+    pointer-events: none;
+    cursor: not-allowed;
   }
 }

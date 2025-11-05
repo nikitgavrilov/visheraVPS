@@ -9,7 +9,7 @@
   align-items: center;
   justify-content: space-between;
 
-  &:hover {
+  &:hover:not(.disabled) {
     background-color: var(--hovered-bg-color);
   }
 
@@ -72,5 +72,10 @@
     .circle {
       left: 26px;
     }
+  }
+
+  .switcher.disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
   }
 }
