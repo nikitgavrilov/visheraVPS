@@ -1,3 +1,4 @@
+// Navigation.module.scss (добавляем стиль для disabled):
 .nav {
   display: flex;
   color: var(--text-color);
@@ -26,5 +27,11 @@
 
   .done {
     cursor: pointer;
+
+    &.disabled {
+      opacity: 0.5;
+      pointer-events: none;
+      cursor: not-allowed;
+    }
   }
 }

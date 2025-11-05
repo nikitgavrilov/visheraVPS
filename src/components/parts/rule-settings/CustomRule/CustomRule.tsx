@@ -1,4 +1,4 @@
-import React, { ChangeEvent, FormEvent, useState } from "react"
+import React, { ChangeEvent, FormEvent } from "react"
 import styles from "./CustomRule.module.scss"
 import ToggleSwitcher from "../../../UI/ToggleSwitcher/ToggleSwitcher"
 import { IRule } from "../../../../types/IRule"
@@ -13,7 +13,10 @@ import useToggleItems from "../../../../hooks/useToggleItems"
 import useLocalStorageState from "../../../../hooks/useLocalStorage"
 
 const CustomRule: React.FC = () => {
-  const [data, setData] = useState<IRule>(DEFAULT_RULE_DATA)
+  const [data, setData] = useLocalStorageState<IRule>(
+    CUSTOM_RULE_STORAGE_KEYS.DATA,
+    DEFAULT_RULE_DATA
+  )
 
   const [isRuleConfigurationActive, setIsRuleConfigurationActive] = useLocalStorageState(
     CUSTOM_RULE_STORAGE_KEYS.ACTIVE,
@@ -27,7 +30,12 @@ const CustomRule: React.FC = () => {
 
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault()
-    console.log(data)
+    console.log("Form data:", data)
+    console.log(
+      "Active processes:",
+      processes.filter(p => p.isEnabled)
+    )
+    console.log("Rule configuration active:", isRuleConfigurationActive)
   }
 
   const handleInputChange = (field: keyof IRule) => (e: ChangeEvent<HTMLInputElement>) => {

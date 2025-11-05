@@ -1,4 +1,4 @@
-// InputKey.tsx:
+// InputKey.tsx (обновленная версия):
 import React, { ChangeEvent } from "react"
 import CustomInput from "../../../UI/CustomInput/CustomInput"
 
@@ -6,9 +6,10 @@ interface InputKeyProps {
   value: string
   onChange: (item: string) => void
   error: string
+  disabled?: boolean
 }
 
-const InputKey: React.FC<InputKeyProps> = ({ value, onChange, error }) => {
+const InputKey: React.FC<InputKeyProps> = ({ value, onChange, error, disabled = false }) => {
   const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
     onChange(e.target.value)
   }
@@ -18,7 +19,7 @@ const InputKey: React.FC<InputKeyProps> = ({ value, onChange, error }) => {
       <CustomInput
         type="text"
         placeholder="Key"
-        disabled={false}
+        disabled={disabled}
         value={value}
         onChange={handleInputChange}
         error={error}

@@ -22,4 +22,5 @@ export const DEFAULT_PROCESSES: Omit<IToggleItem, "isEnabled">[] = [
 export const CUSTOM_RULE_STORAGE_KEYS = {
   PROCESSES: "custom-rule-processes",
   ACTIVE: "custom-rule-active",
+  DATA: "custom-rule-data",
 }
