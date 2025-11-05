@@ -1,14 +1,20 @@
 import React, { useState, useRef, useEffect } from "react"
 import styles from "./Regimes.module.scss"
+import useLocalStorageState from "../../../../hooks/useLocalStorage"
 
 type Regime = "rules" | "global"
 
 const Regimes: React.FC = () => {
-  const [currentRegime, setCurrentRegime] = useState<Regime>("global")
+  const [currentRegime, setCurrentRegime] = useLocalStorageState<Regime>("currentRegime", "global")
+
   const bodyRef = useRef<HTMLDivElement>(null)
   const rulesRef = useRef<HTMLParagraphElement>(null)
   const globalRef = useRef<HTMLParagraphElement>(null)
   const [backgroundPosition, setBackgroundPosition] = useState({ left: 0, width: 0, height: 0 })
+
+  const handleRegimeChange = (regime: Regime) => {
+    setCurrentRegime(regime)
+  }
 
   useEffect(() => {
     const updateBackgroundPosition = () => {
@@ -59,14 +65,14 @@ const Regimes: React.FC = () => {
 
         <p
           ref={rulesRef}
-          onClick={() => setCurrentRegime("rules")}
+          onClick={() => handleRegimeChange("rules")}
           className={styles.rules}
         >
           Rules
         </p>
         <p
           ref={globalRef}
-          onClick={() => setCurrentRegime("global")}
+          onClick={() => handleRegimeChange("global")}
           className={styles.global}
         >
           Global
