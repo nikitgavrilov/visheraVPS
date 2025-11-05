@@ -6,9 +6,10 @@ import { useNavigate } from "react-router-dom"
 
 interface NavigationProps {
   title: string
+  onDone: () => void
 }
 
-const Navigation: React.FC<NavigationProps> = ({ title }) => {
+const Navigation: React.FC<NavigationProps> = ({ title, onDone }) => {
   const navigate = useNavigate()
   const goBack = () => {
     navigate(-1)
@@ -28,7 +29,7 @@ const Navigation: React.FC<NavigationProps> = ({ title }) => {
       <h2 className={styles.title}>{title}</h2>
       <div
         className={styles.done}
-        onClick={() => navigate("/")}
+        onClick={onDone}
       >
         <DoneArrow />
       </div>

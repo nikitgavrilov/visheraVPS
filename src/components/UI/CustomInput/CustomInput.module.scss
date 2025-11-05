@@ -1,3 +1,4 @@
+// CustomInput.module.scss:
 .input {
   display: block;
   width: 100%;
@@ -21,4 +22,21 @@
     pointer-events: none;
     cursor: not-allowed;
   }
+
+  &.error {
+    border-color: var(--red-color);
+  }
+}
+
+.container {
+  position: relative;
+}
+
+.errorMessage {
+  position: absolute;
+  bottom: -20px;
+  left: 0;
+  color: var(--red-color);
+  font-size: 12px;
+  margin-top: 4px;
 }

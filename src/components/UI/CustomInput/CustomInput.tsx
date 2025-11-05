@@ -1,3 +1,4 @@
+// CustomInput.tsx:
 import React, { ChangeEvent } from "react"
 import styles from "./CustomInput.module.scss"
 
@@ -7,6 +8,7 @@ interface CustomInputProps {
   value: string
   onChange: (e: ChangeEvent<HTMLInputElement>) => void
   disabled: boolean
+  error?: string
 }
 
 const CustomInput: React.FC<CustomInputProps> = ({
@@ -15,16 +17,22 @@ const CustomInput: React.FC<CustomInputProps> = ({
   value,
   onChange,
   disabled,
+  error,
 }) => {
   return (
-    <input
-      className={disabled ? `${styles.input} ${styles.disabled}` : styles.input}
-      type={type}
-      placeholder={placeholder}
-      value={value}
-      onChange={onChange}
-      disabled={disabled}
-    />
+    <div className={styles.container}>
+      <input
+        className={`${styles.input} ${error ? styles.error : ""} ${
+          disabled ? styles.disabled : ""
+        }`}
+        type={type}
+        placeholder={placeholder}
+        value={value}
+        onChange={onChange}
+        disabled={disabled}
+      />
+      {error && <span className={styles.errorMessage}>{error}</span>}
+    </div>
   )
 }
 

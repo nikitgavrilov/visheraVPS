@@ -1,10 +1,17 @@
-import React, { ChangeEvent, useState } from "react"
+// InputKey.tsx:
+import React, { ChangeEvent } from "react"
 import CustomInput from "../../../UI/CustomInput/CustomInput"
 
-const InputKey: React.FC = () => {
-  const [key, setKey] = useState("")
+interface InputKeyProps {
+  value: string
+  onChange: (item: string) => void
+  error: string
+}
 
-  console.log(key)
+const InputKey: React.FC<InputKeyProps> = ({ value, onChange, error }) => {
+  const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    onChange(e.target.value)
+  }
 
   return (
     <form>
@@ -12,8 +19,9 @@ const InputKey: React.FC = () => {
         type="text"
         placeholder="Key"
         disabled={false}
-        value={key}
-        onChange={(e: ChangeEvent<HTMLInputElement>) => setKey(e.target.value)}
+        value={value}
+        onChange={handleInputChange}
+        error={error}
       />
     </form>
   )
