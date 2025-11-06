@@ -1,0 +1,80 @@
+import { useState, useEffect } from "react"
+import {
+  authenticateUser,
+  getUserSession,
+  validateSession,
+  logoutUser,
+  UserSession,
+} from "./../../config/tauri.commands.config"
+
+export const useAuth = () => {
+  const [user, setUser] = useState<UserSession | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [authError, setAuthError] = useState<string | null>(null)
+
+  // Загрузка сессии при монтировании
+  useEffect(() => {
+    loadUserSession()
+  }, [])
+
+  const loadUserSession = async () => {
+    try {
+      setLoading(true)
+      const session = await getUserSession()
+      setUser(session)
+    } catch (err) {
+      console.error("Failed to load user session:", err)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const login = async (userKey: string) => {
+    try {
+      setLoading(true)
+      setAuthError(null)
+      const session = await authenticateUser(userKey)
+      setUser(session)
+      return session
+    } catch (err) {
+      const error = err instanceof Error ? err.message : "Authentication failed"
+      setAuthError(error)
+      throw err
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const logout = async () => {
+    try {
+      await logoutUser()
+      setUser(null)
+    } catch (err) {
+      const error = err instanceof Error ? err.message : "Logout failed"
+      setAuthError(error)
+      throw err
+    }
+  }
+
+  const validate = async () => {
+    try {
+      const session = await validateSession()
+      setUser(session)
+      return session
+    } catch (err) {
+      setUser(null)
+      throw err
+    }
+  }
+
+  return {
+    user,
+    loading,
+    error: authError,
+    isAuthenticated: !!user,
+    login,
+    logout,
+    validate,
+    clearError: () => setAuthError(null),
+  }
+}
