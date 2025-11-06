@@ -1,3 +1,4 @@
+// SelectServer.tsx
 import React, { useState } from "react"
 import styles from "./SelectServer.module.scss"
 import FlagRussia from "../../../../icons/flags/FlagRussia"
@@ -6,6 +7,7 @@ import Dropdown from "../../../UI/Dropdown/Dropdown"
 import { IServer } from "../../../../types/IServer"
 import FlagJapan from "../../../../icons/flags/FlagJapan"
 import { useTranslation } from "react-i18next"
+import { useAuth } from "../../../../hooks/tauri/useAuth"
 
 const FAKE_SERVERS: IServer[] = [
   { id: 0, icon: <FlagRussia />, title: "Russia" },
@@ -16,6 +18,7 @@ const FAKE_SERVERS: IServer[] = [
 const SelectServer: React.FC = () => {
   const [selectedServer, setSelectedServer] = useState<IServer>(FAKE_SERVERS[0])
   const { t } = useTranslation()
+  const { isAuthenticated } = useAuth() // Получаем статус авторизации
 
   return (
     <div className={styles.selectServer}>
@@ -27,7 +30,9 @@ const SelectServer: React.FC = () => {
         isIconLeft={true}
         selectedItem={selectedServer}
         onSelect={setSelectedServer}
+        disabled={!isAuthenticated} // Отключаем если не авторизован
       />
+      {!isAuthenticated && <div className={styles.authMessage}>{t("authMessage")}</div>}
     </div>
   )
 }

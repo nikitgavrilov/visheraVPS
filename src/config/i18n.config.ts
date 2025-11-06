@@ -27,6 +27,7 @@ i18n.use(initReactI18next).init({
         // regimes block
         // select server block
         selectServer: "Select Server",
+        authMessage: "Please, authenticate to select server",
         // select server block
         // settings block
         connectionKey: "Connection Key",
@@ -57,6 +58,7 @@ i18n.use(initReactI18next).init({
         // regimes block
         // select server block
         selectServer: "Выбрать сервер",
+        authMessage: "Пожалуйста, авторизуйтесь для выбора сервера",
         // select server block
         // settings block
         connectionKey: "Ключ подключения",
