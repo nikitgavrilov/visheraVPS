@@ -22,7 +22,7 @@ const SelectServer: React.FC = () => {
 
   return (
     <div className={styles.selectServer}>
-      <h2 className={styles.title}>{t("selectServer")}</h2>
+      <h2 className={styles.title}>{isAuthenticated ? t("selectServer") : t("authMessage")}</h2>
       <Dropdown
         title={selectedServer.title}
         icon={selectedServer.icon}
@@ -30,9 +30,8 @@ const SelectServer: React.FC = () => {
         isIconLeft={true}
         selectedItem={selectedServer}
         onSelect={setSelectedServer}
-        disabled={!isAuthenticated} // Отключаем если не авторизован
+        disabled={!isAuthenticated}
       />
-      {!isAuthenticated && <div className={styles.authMessage}>{t("authMessage")}</div>}
     </div>
   )
 }
