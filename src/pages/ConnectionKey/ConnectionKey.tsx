@@ -1,4 +1,4 @@
-// ConnectionKey.tsx:
+// ConnectionKey.tsx
 import React, { useState } from "react"
 import Navigation from "../../components/UI/Navigation/Navigation"
 import InputKey from "../../components/parts/connection-key/InputKey/InputKey"
@@ -6,21 +6,23 @@ import { useNavigate } from "react-router-dom"
 import useLocalStorageState from "../../hooks/useLocalStorage"
 
 const ConnectionKey: React.FC = () => {
-  const [key, setKey] = useLocalStorageState<string>("connectionKey", "")
+  const [storedKey, setStoredKey] = useLocalStorageState<string>("connectionKey", "")
+  const [tempKey, setTempKey] = useState<string>(storedKey)
   const [error, setError] = useState<string>("")
   const navigate = useNavigate()
 
   const handleDone = () => {
-    if (!key.trim()) {
+    if (!tempKey.trim()) {
       setError("Вы пытаетесь отправить пустую строку")
       return
     }
+    setStoredKey(tempKey) // Сохраняем в localStorage только здесь
     navigate("/")
-    console.log(key)
+    console.log(tempKey)
   }
 
   const handleChange = (item: string) => {
-    setKey(item)
+    setTempKey(item)
     if (error && item.trim()) {
       setError("")
     }
@@ -33,7 +35,7 @@ const ConnectionKey: React.FC = () => {
         onDone={handleDone}
       />
       <InputKey
-        value={key}
+        value={tempKey}
         onChange={handleChange}
         error={error}
       />
