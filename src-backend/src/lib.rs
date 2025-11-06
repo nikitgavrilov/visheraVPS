@@ -1,7 +1,6 @@
 // src-backend/src/lib.rs
 pub mod core;
 
-// Исправляем импорт OnceCell
 use once_cell::sync::OnceCell;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -12,9 +11,9 @@ use tokio::sync::Mutex;
 // Реэкспортируем основные типы
 pub use core::{
     AuthManager, CreateUserRequest, DatabaseManager, DnsConfig, DnsScanResult, DnsTestResults,
-    DnsTester, RoutingMode, SessionManager, UpdateUserRequest, User, UserServers, UserSession,
-    VisheraConfig, VisheraError, VisheraManager, VisheraStatus, INET4_ADDRESS, INET6_ADDRESS,
-    TUN_INTERFACE, TUN_MTU,
+    DnsTester, ResolutionCacheStats, RoutingMode, SessionManager, UpdateUserRequest, User,
+    UserServers, UserSession, VisheraConfig, VisheraError, VisheraManager, VisheraStatus,
+    INET4_ADDRESS, INET6_ADDRESS, TUN_INTERFACE, TUN_MTU,
 };
 
 // Безопасные глобальные переменные с OnceCell
@@ -41,13 +40,11 @@ struct ProcessRulesConfig {
 pub async fn init_vishera_backend() -> Result<(), VisheraError> {
     log::info!("🚀 Initializing Vishera backend...");
 
-    // Проверяем, не инициализирован ли уже бэкенд
     if SESSION_INITIALIZED.get().is_some() {
         log::info!("✅ Vishera backend already initialized");
         return Ok(());
     }
 
-    // Инициализация базы данных
     log::info!("🔗 Initializing database connection...");
 
     let database_urls = ["mysql://root:root@localhost/vishera_db"];
@@ -81,14 +78,12 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
         .set(db_arc.clone())
         .map_err(|_| VisheraError::Other("Failed to initialize database manager".to_string()))?;
 
-    // Проверяем соединение с базой данных
     if db_arc.check_connection().await? {
         log::info!("✅ Database connection established successfully");
     } else {
         log::warn!("⚠️ Database connection check failed");
     }
 
-    // Инициализация менеджера аутентификации
     log::info!("🔐 Initializing authentication manager...");
     let auth_manager = Arc::new(AuthManager::new(db_arc.clone()));
     AUTH_MANAGER
@@ -96,7 +91,6 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
         .map_err(|_| VisheraError::Other("Failed to initialize auth manager".to_string()))?;
     log::info!("✅ Authentication manager initialized");
 
-    // Автоматическая настройка DNS
     log::info!("🔧 Starting automatic DNS configuration...");
     let dns_tester = core::dns::DnsTester::new();
     match dns_tester.auto_configure_dns().await {
@@ -113,13 +107,11 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
         }
     }
 
-    // Инициализируем глобальный менеджер
     let manager = Arc::new(Mutex::new(create_vishera_manager()));
     VISHERA_MANAGER
         .set(manager)
         .map_err(|_| VisheraError::Other("Failed to initialize global manager".to_string()))?;
 
-    // Помечаем как инициализированный
     SESSION_INITIALIZED
         .set(true)
         .map_err(|_| VisheraError::Other("Failed to set initialization flag".to_string()))?;
@@ -354,6 +346,29 @@ pub async fn generate_optimized_dns_config() -> Result<serde_json::Value, Visher
     let dns_tester = core::dns::DnsTester::new();
     let scan_result = dns_tester.auto_configure_dns().await?;
     Ok(dns_tester.generate_singbox_dns_config(&scan_result))
+}
+
+// Новые функции для DNS-кеширования
+pub async fn get_dns_resolution_cache_stats() -> ResolutionCacheStats {
+    let dns_tester = core::dns::DnsTester::new();
+    dns_tester.get_resolution_cache_stats().await
+}
+
+pub async fn clear_dns_resolution_cache() {
+    let dns_tester = core::dns::DnsTester::new();
+    dns_tester.clear_resolution_cache().await;
+}
+
+pub async fn cleanup_expired_dns_resolutions() -> usize {
+    let dns_tester = core::dns::DnsTester::new();
+    dns_tester.cleanup_expired_resolutions().await
+}
+
+pub async fn resolve_domain_with_cache(
+    domain: &str,
+) -> Result<Vec<std::net::IpAddr>, VisheraError> {
+    let dns_tester = core::dns::DnsTester::new();
+    dns_tester.resolve_domain_with_cache(domain).await
 }
 
 // Сохраняем старые функции для обратной совместимости

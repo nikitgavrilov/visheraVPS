@@ -1,13 +1,13 @@
 // src-backend/src/core/mod.rs
-pub mod config;
-pub mod vishera;
-pub mod process;
-pub mod error;
-pub mod dns;
-pub mod net_utils;
-pub mod db;
 pub mod auth;
+pub mod config;
+pub mod db;
+pub mod dns;
+pub mod error;
+pub mod net_utils;
+pub mod process;
 pub mod session_manager;
+pub mod vishera;
 
 #[cfg(feature = "tauri")]
 pub mod commands;
@@ -27,14 +27,16 @@ pub const TUN_MTU: u32 = 9000;
 pub const INET4_ADDRESS: &str = "172.19.0.1/30";
 pub const INET6_ADDRESS: &str = "fdfe:dcba:9876::1/126";
 
-pub use config::{VisheraConfig, RoutingMode};
-pub use vishera::{VisheraManager, VisheraStatus};
+pub use auth::{AuthManager, UserServers, UserSession};
+pub use config::{RoutingMode, VisheraConfig};
+pub use db::{CreateUserRequest, DatabaseManager, UpdateUserRequest, User};
+pub use dns::{
+    CacheStats, DnsConfig, DnsScanResult, DnsTestResults, DnsTester, ResolutionCacheStats,
+};
 pub use error::VisheraError;
-pub use process::SingBoxProcess;
-pub use dns::{DnsTester, DnsConfig, DnsScanResult, DnsTestResults, CacheStats};
 pub use net_utils::measure_latency;
-pub use db::{DatabaseManager, User, CreateUserRequest, UpdateUserRequest};
-pub use auth::{AuthManager, UserSession, UserServers};
+pub use process::SingBoxProcess;
 pub use session_manager::SessionManager;
+pub use vishera::{VisheraManager, VisheraStatus};
 
 // Убраны конфликтующие импорты функций

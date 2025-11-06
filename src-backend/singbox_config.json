@@ -56,37 +56,37 @@
     ],
     "servers": [
       {
-        "address": "https://dns.cloudflare.com/dns-query",
+        "address": "https://dns.yandex.ru/dns-query",
         "detour": "proxy",
         "tag": "proxy-dns-0"
       },
       {
-        "address": "tls://1.1.1.1",
+        "address": "https://dns.mail.ru/dns-query",
         "detour": "proxy",
         "tag": "proxy-dns-1"
       },
       {
-        "address": "tls://1.0.0.1",
+        "address": "https://dns.cloudflare.com/dns-query",
         "detour": "proxy",
         "tag": "proxy-dns-2"
       },
       {
-        "address": "tls://8.8.8.8",
+        "address": "tls://1.1.1.1",
         "detour": "proxy",
         "tag": "proxy-dns-3"
       },
       {
-        "address": "tls://8.8.4.4",
+        "address": "tls://1.0.0.1",
         "detour": "proxy",
         "tag": "proxy-dns-4"
       },
       {
-        "address": "https://dns.google/dns-query",
+        "address": "tls://8.8.8.8",
         "detour": "proxy",
         "tag": "proxy-dns-5"
       },
       {
-        "address": "udp://1.1.1.1",
+        "address": "udp://223.5.5.5",
         "tag": "direct-dns-0"
       },
       {
@@ -94,19 +94,19 @@
         "tag": "direct-dns-1"
       },
       {
-        "address": "udp://1.0.0.1",
+        "address": "udp://77.88.8.2",
         "tag": "direct-dns-2"
       },
       {
-        "address": "udp://223.5.5.5",
+        "address": "udp://1.1.1.1",
         "tag": "direct-dns-3"
       },
       {
-        "address": "udp://8.8.4.4",
+        "address": "udp://1.0.0.1",
         "tag": "direct-dns-4"
       },
       {
-        "address": "udp://8.8.8.8",
+        "address": "udp://77.88.8.1",
         "tag": "direct-dns-5"
       }
     ],

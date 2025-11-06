@@ -129,7 +129,6 @@ pub async fn connect_to_location(location: String, mode: String) -> CommandRespo
         }
     };
 
-    // Получаем URI для выбранной локации
     let server_uri = match auth_manager.check_location_access(&location).await {
         Ok(uri) => uri,
         Err(e) => {
@@ -141,10 +140,8 @@ pub async fn connect_to_location(location: String, mode: String) -> CommandRespo
         }
     };
 
-    // Убедимся, что менеджер инициализирован
     let manager = get_vishera_manager();
 
-    // Создаем конфигурацию и подключаемся напрямую через менеджер
     match VisheraConfig::from_vless_uri(&server_uri).await {
         Ok(config) => {
             let manager_guard = manager.lock().await;
@@ -212,7 +209,7 @@ pub async fn disconnect() -> CommandResponse<VisheraStatus> {
 #[command]
 pub async fn get_app_status() -> CommandResponse<VisheraStatus> {
     log::info!("Received status request");
-    let status = crate::get_status().await; // Явно указываем путь
+    let status = crate::get_status().await;
     CommandResponse {
         success: true,
         data: Some(status),
@@ -319,6 +316,73 @@ pub async fn health_check() -> CommandResponse<bool> {
     }
 }
 
+// Новые команды для DNS-кеширования
+#[command]
+pub async fn get_dns_resolution_cache_stats() -> CommandResponse<crate::core::ResolutionCacheStats> {
+    log::info!("Received get DNS resolution cache stats request");
+
+    let dns_tester = DnsTester::new();
+    let stats = dns_tester.get_resolution_cache_stats().await;
+
+    CommandResponse {
+        success: true,
+        data: Some(stats),
+        error: None,
+    }
+}
+
+#[command]
+pub async fn clear_dns_resolution_cache() -> CommandResponse<bool> {
+    log::info!("Received clear DNS resolution cache request");
+
+    let dns_tester = DnsTester::new();
+    dns_tester.clear_resolution_cache().await;
+
+    CommandResponse {
+        success: true,
+        data: Some(true),
+        error: None,
+    }
+}
+
+#[command]
+pub async fn cleanup_expired_dns_resolutions() -> CommandResponse<usize> {
+    log::info!("Received cleanup expired DNS resolutions request");
+
+    let dns_tester = DnsTester::new();
+    let removed_count = dns_tester.cleanup_expired_resolutions().await;
+
+    CommandResponse {
+        success: true,
+        data: Some(removed_count),
+        error: None,
+    }
+}
+
+#[command]
+pub async fn resolve_domain_with_cache(domain: String) -> CommandResponse<Vec<String>> {
+    log::info!("Received resolve domain with cache request: {}", domain);
+
+    let dns_tester = DnsTester::new();
+    let result = dns_tester.resolve_domain_with_cache(&domain).await;
+
+    match result {
+        Ok(ips) => {
+            let ip_strings: Vec<String> = ips.iter().map(|ip| ip.to_string()).collect();
+            CommandResponse {
+                success: true,
+                data: Some(ip_strings),
+                error: None,
+            }
+        }
+        Err(e) => CommandResponse {
+            success: false,
+            data: None,
+            error: Some(e.to_string()),
+        },
+    }
+}
+
 // Команды управления пользователями (административные)
 #[command]
 pub async fn get_user(user_id: String) -> CommandResponse<User> {
@@ -416,7 +480,6 @@ pub async fn validate_user_access(
 
     let db_manager = get_database_manager();
 
-    // Проверяем подписку
     let has_subscription = match db_manager.check_subscription(&user_id).await {
         Ok(result) => result,
         Err(e) => {
@@ -436,7 +499,6 @@ pub async fn validate_user_access(
         };
     }
 
-    // Проверяем доступ к конкретному серверу
     let user = match db_manager.get_user_by_id(&user_id).await {
         Ok(Some(user)) => user,
         Ok(None) => {
