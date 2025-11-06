@@ -1,33 +1,29 @@
+// CustomRule.tsx
 import React, { ChangeEvent, FormEvent } from "react"
 import styles from "./CustomRule.module.scss"
 import ToggleSwitcher from "../../../UI/ToggleSwitcher/ToggleSwitcher"
 import { IRule } from "../../../../types/IRule"
 import CustomInput from "../../../UI/CustomInput/CustomInput"
 import ToggleDropdown from "../../../UI/ToggleDropdown/ToggleDropdown"
-import {
-  DEFAULT_RULE_DATA,
-  DEFAULT_PROCESSES,
-  CUSTOM_RULE_STORAGE_KEYS,
-} from "../../../../config/ruleSettings"
-import useToggleItems from "../../../../hooks/useToggleItems"
-import useLocalStorageState from "../../../../hooks/useLocalStorage"
+import { IToggleItem } from "../../../../types/IToggleItem"
 
-const CustomRule: React.FC = () => {
-  const [data, setData] = useLocalStorageState<IRule>(
-    CUSTOM_RULE_STORAGE_KEYS.DATA,
-    DEFAULT_RULE_DATA
-  )
+interface CustomRuleProps {
+  data: IRule
+  onDataChange: (data: IRule) => void
+  processes: IToggleItem[]
+  onProcessesChange: (processes: IToggleItem[]) => void
+  isRuleConfigurationActive: boolean
+  onRuleConfigurationActiveChange: (isActive: boolean) => void
+}
 
-  const [isRuleConfigurationActive, setIsRuleConfigurationActive] = useLocalStorageState(
-    CUSTOM_RULE_STORAGE_KEYS.ACTIVE,
-    false
-  )
-
-  const [processes, handleToggle] = useToggleItems(
-    DEFAULT_PROCESSES,
-    CUSTOM_RULE_STORAGE_KEYS.PROCESSES
-  )
-
+const CustomRule: React.FC<CustomRuleProps> = ({
+  data,
+  onDataChange,
+  processes,
+  onProcessesChange,
+  isRuleConfigurationActive,
+  onRuleConfigurationActiveChange,
+}) => {
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault()
     console.log("Form data:", data)
@@ -39,7 +35,14 @@ const CustomRule: React.FC = () => {
   }
 
   const handleInputChange = (field: keyof IRule) => (e: ChangeEvent<HTMLInputElement>) => {
-    setData(prev => ({ ...prev, [field]: e.target.value }))
+    onDataChange({ ...data, [field]: e.target.value })
+  }
+
+  const handleProcessToggle = (id: string | number, isEnabled: boolean) => {
+    const updatedProcesses = processes.map(process =>
+      process.id === id ? { ...process, isEnabled } : process
+    )
+    onProcessesChange(updatedProcesses)
   }
 
   return (
@@ -52,7 +55,7 @@ const CustomRule: React.FC = () => {
           title="Rule Configuration"
           placeholder="(custom)"
           isActive={isRuleConfigurationActive}
-          onToggle={setIsRuleConfigurationActive}
+          onToggle={onRuleConfigurationActiveChange}
         />
       </div>
       <h2 className={styles.title}>Custom Rule Set</h2>
@@ -60,7 +63,7 @@ const CustomRule: React.FC = () => {
         <ToggleDropdown
           title="Process Name"
           items={processes}
-          onToggle={handleToggle}
+          onToggle={handleProcessToggle}
           disabled={!isRuleConfigurationActive}
         />
       </div>

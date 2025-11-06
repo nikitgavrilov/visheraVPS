@@ -1,8 +1,10 @@
+// useToggleItems.ts (модифицированная версия без автоматического сохранения)
 import { useState } from "react"
 import { IToggleItem } from "../types/IToggleItem"
 
 const useToggleItems = (initialItems: Omit<IToggleItem, "isEnabled">[], storageKey?: string) => {
   const [items, setItems] = useState<IToggleItem[]>(() => {
+    // Только инициализация из localStorage, но без автоматического сохранения
     if (storageKey) {
       const saved = localStorage.getItem(storageKey)
       if (saved) {
@@ -25,17 +27,10 @@ const useToggleItems = (initialItems: Omit<IToggleItem, "isEnabled">[], storageK
     setItems(prev => prev.map(item => (item.id === id ? { ...item, isEnabled } : item)))
   }
 
-  // Сохранение в localStorage при изменении состояния items
-  if (storageKey) {
-    const serializable = items.map(({ id, isEnabled }) => ({ id, isEnabled }))
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(serializable))
-    } catch (e) {
-      console.warn(`Failed to save items to localStorage for key "${storageKey}"`, e)
-    }
-  }
+  // УБИРАЕМ автоматическое сохранение в localStorage
+  // Сохранение будет происходить только при явном вызове из родительского компонента
 
-  return [items, toggleItem] as const // Используем 'const' для корректного вывода типов
+  return [items, toggleItem] as const
 }
 
 export default useToggleItems

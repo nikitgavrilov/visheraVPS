@@ -1,30 +1,83 @@
-import React from "react"
+// RuleSettings.tsx
+import React, { useState, useEffect } from "react"
 import Navigation from "../../components/UI/Navigation/Navigation"
 import CustomRule from "../../components/parts/rule-settings/CustomRule/CustomRule"
-import { CUSTOM_RULE_STORAGE_KEYS } from "../../config/ruleSettings"
+import {
+  CUSTOM_RULE_STORAGE_KEYS,
+  DEFAULT_RULE_DATA,
+  DEFAULT_PROCESSES,
+} from "../../config/ruleSettings"
+import { IRule } from "../../types/IRule"
+import { IToggleItem } from "../../types/IToggleItem"
+import { useNavigate } from "react-router-dom"
 
 const RuleSettings: React.FC = () => {
+  // Временные состояния для формы
+  const [tempData, setTempData] = useState<IRule>(DEFAULT_RULE_DATA)
+  const [tempProcesses, setTempProcesses] = useState<IToggleItem[]>([])
+  const [tempIsRuleConfigurationActive, setTempIsRuleConfigurationActive] = useState(false)
+  const navigate = useNavigate()
+
+  // Загрузка начальных данных из localStorage при монтировании
+  useEffect(() => {
+    try {
+      // Загружаем данные правила
+      const savedData = localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.DATA)
+      if (savedData) {
+        setTempData(JSON.parse(savedData))
+      }
+
+      // Загружаем процессы
+      const savedProcesses = localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.PROCESSES)
+      if (savedProcesses) {
+        const processesState: { id: string | number; isEnabled: boolean }[] =
+          JSON.parse(savedProcesses)
+        const savedMap = new Map(processesState.map(p => [p.id, p.isEnabled]))
+        const processesWithState = DEFAULT_PROCESSES.map(item => ({
+          ...item,
+          isEnabled: savedMap.has(item.id) ? savedMap.get(item.id)! : false,
+        }))
+        setTempProcesses(processesWithState)
+      } else {
+        // Если нет сохраненных процессов, используем дефолтные с выключенным состоянием
+        setTempProcesses(DEFAULT_PROCESSES.map(item => ({ ...item, isEnabled: false })))
+      }
+
+      // Загружаем состояние активации
+      const savedActive = localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.ACTIVE)
+      setTempIsRuleConfigurationActive(savedActive === "true")
+    } catch (error) {
+      console.error("Error loading initial data:", error)
+    }
+  }, [])
+
   const handleDone = () => {
     try {
-      const ruleData = JSON.parse(localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.DATA) || "{}")
+      // Сохраняем ВСЕ данные в localStorage только при нажатии Done
+      localStorage.setItem(CUSTOM_RULE_STORAGE_KEYS.DATA, JSON.stringify(tempData))
+      localStorage.setItem(
+        CUSTOM_RULE_STORAGE_KEYS.ACTIVE,
+        JSON.stringify(tempIsRuleConfigurationActive)
+      )
 
-      const processes = JSON.parse(localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.PROCESSES) || "[]")
-      const activeProcesses = processes.filter((process: any) => process.isEnabled)
+      // Сохраняем только id и isEnabled для процессов
+      const processesToSave = tempProcesses.map(({ id, isEnabled }) => ({ id, isEnabled }))
+      localStorage.setItem(CUSTOM_RULE_STORAGE_KEYS.PROCESSES, JSON.stringify(processesToSave))
 
-      const isRuleConfigurationActive =
-        localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.ACTIVE) === "true"
+      const activeProcesses = tempProcesses.filter(process => process.isEnabled)
 
       const allData = {
         ruleConfiguration: {
-          isActive: isRuleConfigurationActive,
+          isActive: tempIsRuleConfigurationActive,
           activeProcesses: activeProcesses,
         },
-        ruleData: ruleData,
+        ruleData: tempData,
         timestamp: new Date().toISOString(),
       }
       console.log("Collected Rule Settings Data:", allData)
+      navigate("/")
     } catch (error) {
-      console.error("Error collecting rule settings data:", error)
+      console.error("Error saving rule settings data:", error)
     }
   }
 
@@ -34,7 +87,14 @@ const RuleSettings: React.FC = () => {
         title="Rule Settings"
         onDone={handleDone}
       />
-      <CustomRule />
+      <CustomRule
+        data={tempData}
+        onDataChange={setTempData}
+        processes={tempProcesses}
+        onProcessesChange={setTempProcesses}
+        isRuleConfigurationActive={tempIsRuleConfigurationActive}
+        onRuleConfigurationActiveChange={setTempIsRuleConfigurationActive}
+      />
     </main>
   )
 }
