@@ -1,3 +1,4 @@
+// SettingsList.tsx
 import React, { useState, useEffect } from "react"
 import styles from "./SettingsList.module.scss"
 import NavLikeDropdown from "../../../UI/NavLikeDropdown/NavLikeDropdown"
@@ -17,6 +18,7 @@ import ConnectionKeyIcon from "../../../../icons/general/ConnectionKeyIcon"
 import { useTranslation } from "react-i18next"
 import useLocalStorageState from "../../../../hooks/useLocalStorage"
 import { ISelectableItem } from "../../../../types/ISelectableItem"
+import { useAuth } from "../../../../hooks/tauri/useAuth" // Импортируем хук авторизации
 
 const THEMES: ITheme[] = [
   { id: 0, title: "Light", icon: <SunTheme /> },
@@ -30,6 +32,7 @@ const LANGUAGES: ILanguage[] = [
 
 const SettingsList: React.FC = () => {
   const { t, i18n } = useTranslation()
+  const { isAuthenticated } = useAuth() // Получаем статус авторизации
 
   const [storedLanguage, setStoredLanguage] = useLocalStorageState<string>(
     "selectedLanguage",
@@ -77,6 +80,7 @@ const SettingsList: React.FC = () => {
         title={t("ruleSettings")}
         icon={<Rules />}
         link="/rules"
+        disabled={!isAuthenticated} // Отключаем если не авторизован
       />
       <Dropdown
         isIconLeft={false}
