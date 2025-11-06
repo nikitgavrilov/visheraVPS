@@ -2,7 +2,9 @@
 use crate::core::VisheraError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::fs;
 use std::net::IpAddr;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::net::UdpSocket;
@@ -197,6 +199,7 @@ pub struct DnsTester {
     config: DnsConfig,
     cache: Arc<Mutex<DnsCache>>,
     resolution_cache: Arc<Mutex<DnsResolutionCache>>,
+    cache_file: PathBuf,
 }
 
 #[derive(Debug, Clone)]
@@ -337,8 +340,38 @@ impl DnsCache {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DnsScanResult {
+    pub best_overall: Vec<String>,
+    pub best_secure: Vec<String>,
+    pub best_udp: Vec<String>,
+    pub total_servers_scanned: usize,
+    pub successful_servers: usize,
+    pub average_response_time: Duration,
+    pub scan_timestamp: chrono::DateTime<chrono::Utc>,
+    pub cache_until: chrono::DateTime<chrono::Utc>,
+}
+
+impl DnsScanResult {
+    pub fn is_cache_valid(&self) -> bool {
+        let now = chrono::Utc::now();
+        now < self.cache_until
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CacheInfo {
+    pub scan_timestamp: chrono::DateTime<chrono::Utc>,
+    pub cache_until: chrono::DateTime<chrono::Utc>,
+    pub is_valid: bool,
+    pub expires_in: Option<chrono::Duration>,
+    pub best_servers_count: usize,
+    pub successful_servers: usize,
+}
+
 impl DnsTester {
     pub fn new() -> Self {
+        let cache_file = PathBuf::from("dns_scan_cache.json");
         Self {
             config: DnsConfig::default(),
             cache: Arc::new(Mutex::new(DnsCache::new(100, Duration::from_secs(300)))),
@@ -346,10 +379,12 @@ impl DnsTester {
                 1000,
                 Duration::from_secs(3600),
             ))),
+            cache_file,
         }
     }
 
     pub fn with_config(config: DnsConfig) -> Self {
+        let cache_file = PathBuf::from("dns_scan_cache.json");
         Self {
             config,
             cache: Arc::new(Mutex::new(DnsCache::new(100, Duration::from_secs(300)))),
@@ -357,10 +392,24 @@ impl DnsTester {
                 1000,
                 Duration::from_secs(3600),
             ))),
+            cache_file,
         }
     }
 
     pub async fn auto_configure_dns(&self) -> Result<DnsScanResult, VisheraError> {
+        // Сначала пытаемся загрузить из кеша
+        if let Some(cached_result) = self.load_cached_scan().await? {
+            if cached_result.is_cache_valid() {
+                log::info!(
+                    "📦 Using cached DNS scan results (valid until {})",
+                    cached_result.cache_until.format("%H:%M:%S")
+                );
+                return Ok(cached_result);
+            } else {
+                log::info!("🧹 DNS cache expired, renewing scan...");
+            }
+        }
+
         log::info!("🚀 Starting automatic DNS configuration scan...");
 
         {
@@ -371,8 +420,81 @@ impl DnsTester {
         let scan_results = self.scan_all_dns_servers_parallel().await?;
         let optimized_config = self.analyze_and_select_servers(&scan_results).await?;
 
+        // Сохраняем в кеш
+        self.save_scan_to_cache(&optimized_config).await?;
+
         log::info!("✅ DNS auto-configuration completed successfully");
         Ok(optimized_config)
+    }
+
+    async fn load_cached_scan(&self) -> Result<Option<DnsScanResult>, VisheraError> {
+        if !self.cache_file.exists() {
+            return Ok(None);
+        }
+
+        let content = fs::read_to_string(&self.cache_file).map_err(|e| {
+            log::warn!("Failed to read DNS cache file: {}", e);
+            VisheraError::IoError(e)
+        })?;
+
+        let cached_result: DnsScanResult = serde_json::from_str(&content).map_err(|e| {
+            log::warn!("Failed to parse DNS cache: {}", e);
+            VisheraError::JsonError(e)
+        })?;
+
+        log::debug!(
+            "📦 Loaded DNS cache from file (scanned at {})",
+            cached_result.scan_timestamp.format("%H:%M:%S")
+        );
+        Ok(Some(cached_result))
+    }
+
+    async fn save_scan_to_cache(&self, scan_result: &DnsScanResult) -> Result<(), VisheraError> {
+        // Создаем копию с обновленным временем кеширования
+        let mut cached_result = scan_result.clone();
+        cached_result.cache_until = chrono::Utc::now() + chrono::Duration::hours(1);
+
+        let content =
+            serde_json::to_string_pretty(&cached_result).map_err(|e| VisheraError::JsonError(e))?;
+
+        fs::write(&self.cache_file, content).map_err(|e| VisheraError::IoError(e))?;
+
+        log::debug!(
+            "💾 DNS scan results cached to {:?} (valid for 1 hour)",
+            self.cache_file
+        );
+        Ok(())
+    }
+
+    pub async fn clear_scan_cache(&self) -> Result<(), VisheraError> {
+        if self.cache_file.exists() {
+            fs::remove_file(&self.cache_file).map_err(|e| VisheraError::IoError(e))?;
+            log::info!("🧹 DNS scan cache cleared");
+        }
+        Ok(())
+    }
+
+    pub async fn get_cache_info(&self) -> Result<Option<CacheInfo>, VisheraError> {
+        if let Some(cached_result) = self.load_cached_scan().await? {
+            let now = chrono::Utc::now();
+            let is_valid = cached_result.is_cache_valid();
+            let expires_in = if is_valid {
+                Some(cached_result.cache_until - now)
+            } else {
+                None
+            };
+
+            Ok(Some(CacheInfo {
+                scan_timestamp: cached_result.scan_timestamp,
+                cache_until: cached_result.cache_until,
+                is_valid,
+                expires_in,
+                best_servers_count: cached_result.best_overall.len(),
+                successful_servers: cached_result.successful_servers,
+            }))
+        } else {
+            Ok(None)
+        }
     }
 
     async fn scan_all_dns_servers_parallel(&self) -> Result<Vec<DnsServerResult>, VisheraError> {
@@ -540,6 +662,7 @@ impl DnsTester {
             successful_servers: results.iter().filter(|r| r.success).count(),
             average_response_time: self.calculate_average_response_time(results),
             scan_timestamp: chrono::Utc::now(),
+            cache_until: chrono::Utc::now() + chrono::Duration::hours(1),
         })
     }
 
@@ -760,6 +883,7 @@ impl DnsTester {
             successful_servers: 0,
             average_response_time: Duration::from_secs(0),
             scan_timestamp: chrono::Utc::now(),
+            cache_until: chrono::Utc::now() + chrono::Duration::hours(1),
         };
 
         self.generate_singbox_dns_config(&scan_result)
@@ -916,17 +1040,6 @@ pub enum DnsProtocol {
     Udp,
     Tls,
     Https,
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct DnsScanResult {
-    pub best_overall: Vec<String>,
-    pub best_secure: Vec<String>,
-    pub best_udp: Vec<String>,
-    pub total_servers_scanned: usize,
-    pub successful_servers: usize,
-    pub average_response_time: Duration,
-    pub scan_timestamp: chrono::DateTime<chrono::Utc>,
 }
 
 #[derive(Debug, Clone, Serialize)]
