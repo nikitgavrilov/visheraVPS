@@ -55,9 +55,38 @@ async fn validate_session() -> Result<vishera_backend::UserSession, String> {
 
 #[tauri::command]
 async fn logout_user() -> Result<bool, String> {
+    log::info!("🔄 Processing logout request from UI");
+
     let auth_manager = vishera_backend::get_auth_manager();
-    auth_manager.logout().await;
-    Ok(true)
+
+    // Сначала выходим из системы
+    match auth_manager.logout().await {
+        Ok(()) => {
+            log::info!("✅ User logged out successfully");
+
+            // Затем отключаем VPN соединение
+            match vishera_backend::quick_disconnect().await {
+                Ok(status) => {
+                    log::info!("✅ VPN disconnected successfully");
+                    log::info!(
+                        "📊 VPN status: running={}, connected={}",
+                        status.running,
+                        status.connected
+                    );
+                    Ok(true)
+                }
+                Err(e) => {
+                    log::warn!("⚠️ VPN disconnect failed: {}, but logout completed", e);
+                    // Все равно возвращаем успех, так как выход из системы выполнен
+                    Ok(true)
+                }
+            }
+        }
+        Err(e) => {
+            log::error!("❌ Logout failed: {}", e);
+            Err(format!("Logout failed: {}", e))
+        }
+    }
 }
 
 #[tauri::command]

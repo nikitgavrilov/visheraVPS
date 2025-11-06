@@ -1,36 +1,36 @@
 {
   "best_overall": [
+    "udp://1.0.0.1",
     "udp://8.8.4.4",
     "udp://208.67.222.222",
     "udp://149.112.112.112",
-    "udp://1.0.0.1",
+    "udp://9.9.9.9",
+    "udp://1.1.1.1",
     "udp://208.67.220.220",
-    "udp://8.8.8.8",
-    "udp://89.233.43.71",
-    "udp://80.67.169.12"
+    "udp://89.233.43.71"
   ],
   "best_secure": [
-    "https://dns.yandex.ru/dns-query",
-    "https://dns.cloudflare.com/dns-query",
     "https://dns.mail.ru/dns-query",
+    "https://dns.cloudflare.com/dns-query",
     "tls://1.1.1.1",
     "tls://1.0.0.1",
-    "tls://8.8.8.8"
+    "tls://8.8.8.8",
+    "tls://8.8.4.4"
   ],
   "best_udp": [
+    "udp://1.0.0.1",
     "udp://8.8.4.4",
     "udp://208.67.222.222",
     "udp://149.112.112.112",
-    "udp://1.0.0.1",
-    "udp://208.67.220.220",
-    "udp://8.8.8.8"
+    "udp://9.9.9.9",
+    "udp://1.1.1.1"
   ],
   "total_servers_scanned": 102,
-  "successful_servers": 62,
+  "successful_servers": 61,
   "average_response_time": {
     "secs": 0,
-    "nanos": 86838019
+    "nanos": 17785245
   },
-  "scan_timestamp": "2025-11-06T15:21:59.371122900Z",
-  "cache_until": "2025-11-06T16:21:59.371135600Z"
+  "scan_timestamp": "2025-11-06T18:10:57.576997100Z",
+  "cache_until": "2025-11-06T19:10:57.577014Z"
 }
