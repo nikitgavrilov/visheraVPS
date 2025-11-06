@@ -1,4 +1,3 @@
-// RuleSettings.tsx
 import React, { useState, useEffect } from "react"
 import Navigation from "../../components/UI/Navigation/Navigation"
 import CustomRule from "../../components/parts/rule-settings/CustomRule/CustomRule"
@@ -6,28 +5,26 @@ import {
   CUSTOM_RULE_STORAGE_KEYS,
   DEFAULT_RULE_DATA,
   DEFAULT_PROCESSES,
-} from "../../config/ruleSettings"
+} from "../../config/rule.settings.config"
 import { IRule } from "../../types/IRule"
 import { IToggleItem } from "../../types/IToggleItem"
 import { useNavigate } from "react-router-dom"
+import { useTranslation } from "react-i18next"
 
 const RuleSettings: React.FC = () => {
-  // Временные состояния для формы
   const [tempData, setTempData] = useState<IRule>(DEFAULT_RULE_DATA)
   const [tempProcesses, setTempProcesses] = useState<IToggleItem[]>([])
   const [tempIsRuleConfigurationActive, setTempIsRuleConfigurationActive] = useState(false)
   const navigate = useNavigate()
+  const { t } = useTranslation()
 
-  // Загрузка начальных данных из localStorage при монтировании
   useEffect(() => {
     try {
-      // Загружаем данные правила
       const savedData = localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.DATA)
       if (savedData) {
         setTempData(JSON.parse(savedData))
       }
 
-      // Загружаем процессы
       const savedProcesses = localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.PROCESSES)
       if (savedProcesses) {
         const processesState: { id: string | number; isEnabled: boolean }[] =
@@ -39,11 +36,8 @@ const RuleSettings: React.FC = () => {
         }))
         setTempProcesses(processesWithState)
       } else {
-        // Если нет сохраненных процессов, используем дефолтные с выключенным состоянием
         setTempProcesses(DEFAULT_PROCESSES.map(item => ({ ...item, isEnabled: false })))
       }
-
-      // Загружаем состояние активации
       const savedActive = localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.ACTIVE)
       setTempIsRuleConfigurationActive(savedActive === "true")
     } catch (error) {
@@ -53,14 +47,11 @@ const RuleSettings: React.FC = () => {
 
   const handleDone = () => {
     try {
-      // Сохраняем ВСЕ данные в localStorage только при нажатии Done
       localStorage.setItem(CUSTOM_RULE_STORAGE_KEYS.DATA, JSON.stringify(tempData))
       localStorage.setItem(
         CUSTOM_RULE_STORAGE_KEYS.ACTIVE,
         JSON.stringify(tempIsRuleConfigurationActive)
       )
-
-      // Сохраняем только id и isEnabled для процессов
       const processesToSave = tempProcesses.map(({ id, isEnabled }) => ({ id, isEnabled }))
       localStorage.setItem(CUSTOM_RULE_STORAGE_KEYS.PROCESSES, JSON.stringify(processesToSave))
 
@@ -84,7 +75,7 @@ const RuleSettings: React.FC = () => {
   return (
     <main>
       <Navigation
-        title="Rule Settings"
+        title={t("ruleSettings")}
         onDone={handleDone}
       />
       <CustomRule

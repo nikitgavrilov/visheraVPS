@@ -6,6 +6,7 @@ import { IRule } from "../../../../types/IRule"
 import CustomInput from "../../../UI/CustomInput/CustomInput"
 import ToggleDropdown from "../../../UI/ToggleDropdown/ToggleDropdown"
 import { IToggleItem } from "../../../../types/IToggleItem"
+import { useTranslation } from "react-i18next"
 
 interface CustomRuleProps {
   data: IRule
@@ -24,6 +25,8 @@ const CustomRule: React.FC<CustomRuleProps> = ({
   isRuleConfigurationActive,
   onRuleConfigurationActiveChange,
 }) => {
+  const { t } = useTranslation()
+
   const handleFormSubmit = (e: FormEvent) => {
     e.preventDefault()
     console.log("Form data:", data)
@@ -52,13 +55,13 @@ const CustomRule: React.FC<CustomRuleProps> = ({
     >
       <div className={styles.field}>
         <ToggleSwitcher
-          title="Rule Configuration"
+          title={t("ruleConfiguration")}
           placeholder="(custom)"
           isActive={isRuleConfigurationActive}
           onToggle={onRuleConfigurationActiveChange}
         />
       </div>
-      <h2 className={styles.title}>Custom Rule Set</h2>
+      <h2 className={styles.title}>{t("customRuleSet")}</h2>
       <div className={styles.field}>
         <ToggleDropdown
           title="Process Name"

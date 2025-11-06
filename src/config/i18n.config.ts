@@ -1,0 +1,85 @@
+import i18n from "i18next"
+import { initReactI18next } from "react-i18next"
+
+const getStoredLanguage = (): string => {
+  try {
+    const stored = localStorage.getItem("selectedLanguage")
+    return stored ? JSON.parse(stored) : "en"
+  } catch (error) {
+    return "en"
+  }
+}
+
+const storedLanguage = getStoredLanguage()
+
+i18n.use(initReactI18next).init({
+  resources: {
+    en: {
+      translation: {
+        // info block
+        subscription: "Subscription",
+        subscriptionDate: "Subscription Date",
+        subscriptionDaysLeft: "Days Left",
+        // info block
+        // regimes block
+        regimeRules: "Rules",
+        regimeGlobal: "Global",
+        // regimes block
+        // select server block
+        selectServer: "Select Server",
+        // select server block
+        // settings block
+        connectionKey: "Connection Key",
+        ruleSettings: "Rule Settings",
+        themes: "Themes",
+        language: "Language",
+        // settings block
+        // navigation block
+        back: "Back",
+        settings: "Settings",
+        // navigation block
+        // rule settings block
+        ruleConfiguration: "Rule Configuration",
+        customRuleSet: "Custom Rule Set",
+        // rule settings block
+      },
+    },
+    ru: {
+      translation: {
+        // info block
+        subscription: "Подписка",
+        subscriptionDate: "Дата Подписки",
+        subscriptionDaysLeft: "Конец подписки",
+        // info block
+        // regimes block
+        regimeRules: "Правила",
+        regimeGlobal: "Глобально",
+        // regimes block
+        // select server block
+        selectServer: "Выбрать сервер",
+        // select server block
+        // settings block
+        connectionKey: "Ключ подключения",
+        ruleSettings: "Настройки правил",
+        themes: "Темы",
+        language: "Язык",
+        // settings block
+        // navigation block
+        back: "Назад",
+        settings: "Настройки",
+        // navigation block
+        // rule settings block
+        ruleConfiguration: "Настройка правил",
+        customRuleSet: "Установить пользовательские правила",
+        // rule settings block
+      },
+    },
+  },
+  lng: storedLanguage,
+  fallbackLng: "en",
+  interpolation: {
+    escapeValue: false,
+  },
+})
+
+export default i18n

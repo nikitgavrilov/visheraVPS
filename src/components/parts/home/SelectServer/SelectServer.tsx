@@ -5,6 +5,7 @@ import FlagUSA from "../../../../icons/flags/FlagUSA"
 import Dropdown from "../../../UI/Dropdown/Dropdown"
 import { IServer } from "../../../../types/IServer"
 import FlagJapan from "../../../../icons/flags/FlagJapan"
+import { useTranslation } from "react-i18next"
 
 const FAKE_SERVERS: IServer[] = [
   { id: 0, icon: <FlagRussia />, title: "Russia" },
@@ -14,10 +15,11 @@ const FAKE_SERVERS: IServer[] = [
 
 const SelectServer: React.FC = () => {
   const [selectedServer, setSelectedServer] = useState<IServer>(FAKE_SERVERS[0])
+  const { t } = useTranslation()
 
   return (
     <div className={styles.selectServer}>
-      <h2 className={styles.title}>Select Server</h2>
+      <h2 className={styles.title}>{t("selectServer")}</h2>
       <Dropdown
         title={selectedServer.title}
         icon={selectedServer.icon}

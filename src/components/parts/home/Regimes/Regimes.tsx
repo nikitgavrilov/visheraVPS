@@ -1,11 +1,14 @@
 import React, { useState, useRef, useEffect } from "react"
 import styles from "./Regimes.module.scss"
 import useLocalStorageState from "../../../../hooks/useLocalStorage"
+import { useTranslation } from "react-i18next"
 
 type Regime = "rules" | "global"
 
 const Regimes: React.FC = () => {
   const [currentRegime, setCurrentRegime] = useLocalStorageState<Regime>("currentRegime", "global")
+
+  const { t } = useTranslation()
 
   const bodyRef = useRef<HTMLDivElement>(null)
   const rulesRef = useRef<HTMLParagraphElement>(null)
@@ -68,14 +71,14 @@ const Regimes: React.FC = () => {
           onClick={() => handleRegimeChange("rules")}
           className={styles.rules}
         >
-          Rules
+          {t("regimeRules")}
         </p>
         <p
           ref={globalRef}
           onClick={() => handleRegimeChange("global")}
           className={styles.global}
         >
-          Global
+          {t("regimeGlobal")}
         </p>
       </div>
     </div>

@@ -1,14 +1,14 @@
-// Navigation.tsx (обновленная версия):
 import React from "react"
 import styles from "./Navigation.module.scss"
 import Arrow from "../../../icons/arrows/Arrow"
 import DoneArrow from "../../../icons/arrows/DoneArrow"
 import { useNavigate } from "react-router-dom"
+import { useTranslation } from "react-i18next"
 
 interface NavigationProps {
   title: string
   onDone: () => void
-  disabled?: boolean // Добавляем опциональный пропс disabled
+  disabled?: boolean
 }
 
 const Navigation: React.FC<NavigationProps> = ({ title, onDone, disabled = false }) => {
@@ -23,6 +23,8 @@ const Navigation: React.FC<NavigationProps> = ({ title, onDone, disabled = false
     }
   }
 
+  const { t } = useTranslation()
+
   return (
     <nav className={styles.nav}>
       <div
@@ -32,7 +34,7 @@ const Navigation: React.FC<NavigationProps> = ({ title, onDone, disabled = false
         <div className={styles.arrow}>
           <Arrow />
         </div>
-        <p>Back</p>
+        <p>{t("back")}</p>
       </div>
       <h2 className={styles.title}>{title}</h2>
       <div

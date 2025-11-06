@@ -4,6 +4,7 @@ import Navigation from "../../components/UI/Navigation/Navigation"
 import InputKey from "../../components/parts/connection-key/InputKey/InputKey"
 import { useNavigate } from "react-router-dom"
 import useLocalStorageState from "../../hooks/useLocalStorage"
+import { useTranslation } from "react-i18next"
 
 const ConnectionKey: React.FC = () => {
   const [storedKey, setStoredKey] = useLocalStorageState<string>("connectionKey", "")
@@ -28,10 +29,12 @@ const ConnectionKey: React.FC = () => {
     }
   }
 
+  const { t } = useTranslation()
+
   return (
     <main>
       <Navigation
-        title="Connection Key"
+        title={t("connectionKey")}
         onDone={handleDone}
       />
       <InputKey
