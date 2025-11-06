@@ -43,6 +43,9 @@ i18n.use(initReactI18next).init({
         ruleConfiguration: "Rule Configuration",
         customRuleSet: "Custom Rule Set",
         // rule settings block
+        // logout block
+        logout: "Logout",
+        // logout block
       },
     },
     ru: {
@@ -74,6 +77,9 @@ i18n.use(initReactI18next).init({
         ruleConfiguration: "Настройка правил",
         customRuleSet: "Установить пользовательские правила",
         // rule settings block
+        // logout block
+        logout: "Отключиться",
+        // logout block
       },
     },
   },

@@ -27,11 +27,11 @@ const Dropdown = ({
   const [isDropdownActive, setIsDropdownActive] = useState(false)
 
   // Если dropdown отключен, не позволяем открывать его
-  const handleToggle = () => {
-    if (!disabled) {
-      setIsDropdownActive(prev => !prev)
-    }
-  }
+  // const handleToggle = () => {
+  //   if (!disabled) {
+  //     setIsDropdownActive(prev => !prev)
+  //   }
+  // }
 
   return (
     <div className={`${styles.dropdown} ${disabled ? styles.disabled : ""}`}>
