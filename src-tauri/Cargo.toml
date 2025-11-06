@@ -5,12 +5,7 @@ description = "A Tauri App"
 authors = ["you"]
 edition = "2021"
 
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
-
 [lib]
-# The `_lib` suffix may seem redundant but it is necessary
-# to make the lib name unique and wouldn't conflict with the bin name.
-# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
 name = "visheravps_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
@@ -23,3 +18,28 @@ tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+# Бэкенд зависимости
+vishera-backend = { path = "../src-backend", features = ["tauri"] }
+tokio = { version = "1.0", features = ["full"] }
+log = "0.4"
+env_logger = "0.10"
+
+# Дополнительные зависимости для бэкенда
+url = "2.5"
+thiserror = "1.0"
+uuid = { version = "1.8", features = ["v4"] }
+futures = "0.3"
+once_cell = "1.19.0"
+trust-dns-resolver = { version = "0.23", features = ["tokio-runtime", "dns-over-https-rustls", "dns-over-tls"] }
+sqlx = { version = "0.7", features = ["mysql", "runtime-tokio", "macros", "chrono"] }
+chrono = { version = "0.4", features = ["serde"] }
+reqwest = { version = "0.11", features = ["json"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.56", features = [
+  "Win32_Foundation",
+  "Win32_System_Threading", 
+  "Win32_Security",
+  "Win32_System_Memory",
+  "Win32_NetworkManagement_IpHelper"
+] }
