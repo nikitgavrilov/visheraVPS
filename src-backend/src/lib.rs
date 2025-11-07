@@ -16,11 +16,12 @@ pub use core::{
     INET4_ADDRESS, INET6_ADDRESS, TUN_INTERFACE, TUN_MTU,
 };
 
-// Безопасные глобальные переменные с OnceCell
+// Безопасные глобальные переменные
 pub static VISHERA_MANAGER: OnceCell<Arc<Mutex<VisheraManager>>> = OnceCell::new();
 pub static DATABASE_MANAGER: OnceCell<Arc<DatabaseManager>> = OnceCell::new();
 pub static AUTH_MANAGER: OnceCell<Arc<AuthManager>> = OnceCell::new();
-static SESSION_INITIALIZED: OnceCell<bool> = OnceCell::new();
+static SESSION_INITIALIZED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Debug, Deserialize, Serialize)]
 struct ProcessRule {
@@ -40,7 +41,7 @@ struct ProcessRulesConfig {
 pub async fn init_vishera_backend() -> Result<(), VisheraError> {
     log::info!("🚀 Initializing Vishera backend...");
 
-    if SESSION_INITIALIZED.get().is_some() {
+    if SESSION_INITIALIZED.load(std::sync::atomic::Ordering::SeqCst) {
         log::info!("✅ Vishera backend already initialized");
         return Ok(());
     }
@@ -112,9 +113,7 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
         .set(manager)
         .map_err(|_| VisheraError::Other("Failed to initialize global manager".to_string()))?;
 
-    SESSION_INITIALIZED
-        .set(true)
-        .map_err(|_| VisheraError::Other("Failed to set initialization flag".to_string()))?;
+    SESSION_INITIALIZED.store(true, std::sync::atomic::Ordering::SeqCst);
 
     log::info!("✅ Vishera backend initialized successfully");
     Ok(())
@@ -122,7 +121,7 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
 
 // Функция для проверки инициализации
 pub fn is_backend_initialized() -> bool {
-    SESSION_INITIALIZED.get().is_some()
+    SESSION_INITIALIZED.load(std::sync::atomic::Ordering::SeqCst)
 }
 
 pub fn create_vishera_manager() -> VisheraManager {

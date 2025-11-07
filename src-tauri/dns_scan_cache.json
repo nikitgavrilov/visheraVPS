@@ -12,6 +12,7 @@
   "best_secure": [
     "https://dns.yandex.ru/dns-query",
     "https://dns.mail.ru/dns-query",
+    "https://dns.cloudflare.com/dns-query",
     "tls://1.1.1.1",
     "tls://1.0.0.1",
     "https://dns.cloudflare.com/dns-query",

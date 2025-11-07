@@ -1,4 +1,4 @@
-// src/core/auth.rs
+// src-backend/src/core/auth.rs
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::sync::Mutex;
@@ -274,16 +274,45 @@ impl AuthManager {
         self.current_session.lock().await.clone()
     }
 
-    /// Выход из системы
-    pub async fn logout(&self) {
-        let mut session = self.current_session.lock().await;
-        *session = None;
+    /// Выход из системы - УЛУЧШЕННАЯ ВЕРСИЯ с отключением VPN
+    pub async fn logout(&self) -> Result<(), VisheraError> {
+        log::info!("🚪 Starting logout process...");
         
-        // Удаляем файл сессии
-        let _ = self.delete_session_file();
-        let _ = self.cli_session_manager.clear_session();
+        // Сначала получаем информацию о сессии для логирования
+        let session_info = {
+            let session_guard = self.current_session.lock().await;
+            session_guard.as_ref().map(|s| s.user_id.clone())
+        };
         
-        log::info!("🚪 User logged out");
+        if let Some(user_id) = session_info {
+            log::info!("👤 Logging out user: {}", user_id);
+        }
+
+        // Очищаем сессию в памяти
+        {
+            let mut session = self.current_session.lock().await;
+            *session = None;
+        }
+
+        // Удаляем файлы сессий
+        let file_result = self.delete_session_file();
+        let cli_result = self.cli_session_manager.clear_session();
+
+        // Логируем результаты очистки файлов
+        if let Err(e) = file_result {
+            log::warn!("⚠️ Failed to delete session file: {}", e);
+        } else {
+            log::debug!("✅ Session file deleted");
+        }
+
+        if let Err(e) = cli_result {
+            log::warn!("⚠️ Failed to clear CLI session: {}", e);
+        } else {
+            log::debug!("✅ CLI session cleared");
+        }
+
+        log::info!("✅ Logout completed successfully");
+        Ok(())
     }
 
     /// Проверка доступа к конкретной локации

@@ -89,12 +89,25 @@ pub async fn logout_user() -> CommandResponse<bool> {
     log::info!("Received logout_user request");
 
     let auth_manager = get_auth_manager();
-    auth_manager.logout().await;
 
-    CommandResponse {
-        success: true,
-        data: Some(true),
-        error: None,
+    // Используем let _ = для обработки Result и избежания предупреждения
+    match auth_manager.logout().await {
+        Ok(()) => {
+            log::info!("Logout completed successfully");
+            CommandResponse {
+                success: true,
+                data: Some(true),
+                error: None,
+            }
+        }
+        Err(e) => {
+            log::error!("Logout failed: {}", e);
+            CommandResponse {
+                success: false,
+                data: Some(false),
+                error: Some(e.to_string()),
+            }
+        }
     }
 }
 
@@ -318,7 +331,8 @@ pub async fn health_check() -> CommandResponse<bool> {
 
 // Новые команды для DNS-кеширования
 #[command]
-pub async fn get_dns_resolution_cache_stats() -> CommandResponse<crate::core::ResolutionCacheStats> {
+pub async fn get_dns_resolution_cache_stats() -> CommandResponse<crate::core::ResolutionCacheStats>
+{
     log::info!("Received get DNS resolution cache stats request");
 
     let dns_tester = DnsTester::new();
