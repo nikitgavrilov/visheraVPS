@@ -1,5 +1,6 @@
-import styles from "./DropdownContent.module.scss"
+// components/UI/Dropdown/DropdownContent/DropdownContent.tsx
 import { ISelectableItem } from "../../../../types/ISelectableItem"
+import styles from "./DropdownContent.module.scss"
 import { memo } from "react"
 
 interface DropdownContentProps {
@@ -31,5 +32,7 @@ const DropdownContent = memo(
     )
   }
 )
+
+DropdownContent.displayName = "DropdownContent"
 
 export default DropdownContent

@@ -1,3 +1,9 @@
+// Dropdown.module.scss
 .dropdown {
   position: relative;
+
+  &.disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
 }

@@ -27,6 +27,7 @@ i18n.use(initReactI18next).init({
         // regimes block
         // select server block
         selectServer: "Select Server",
+        authMessage: "Authenticate to select server",
         // select server block
         // settings block
         connectionKey: "Connection Key",
@@ -42,13 +43,16 @@ i18n.use(initReactI18next).init({
         ruleConfiguration: "Rule Configuration",
         customRuleSet: "Custom Rule Set",
         // rule settings block
+        // logout block
+        logout: "Logout",
+        // logout block
       },
     },
     ru: {
       translation: {
         // info block
         subscription: "Подписка",
-        subscriptionDate: "Дата Подписки",
+        subscriptionDate: "Дата подписки",
         subscriptionDaysLeft: "Конец подписки",
         // info block
         // regimes block
@@ -57,6 +61,7 @@ i18n.use(initReactI18next).init({
         // regimes block
         // select server block
         selectServer: "Выбрать сервер",
+        authMessage: "Авторизуйтесь для выбора сервера",
         // select server block
         // settings block
         connectionKey: "Ключ подключения",
@@ -72,6 +77,9 @@ i18n.use(initReactI18next).init({
         ruleConfiguration: "Настройка правил",
         customRuleSet: "Установить пользовательские правила",
         // rule settings block
+        // logout block
+        logout: "Отключиться",
+        // logout block
       },
     },
   },

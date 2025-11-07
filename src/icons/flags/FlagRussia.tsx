@@ -7,18 +7,40 @@ const FlagRussia: React.FC = () => {
       height="23"
       viewBox="0 0 32 23"
       fill="none"
+      preserveAspectRatio="xMidYMid meet"
     >
-      <path
-        d="M32 0H0V7.475H32V0Z"
+      {/* Верхняя белая полоса */}
+      <rect
+        width="32"
+        height="7.475"
         fill="#F3F2F8"
       />
-      <path
-        d="M32 7.47498H0V15.525H32V7.47498Z"
+
+      {/* Средняя синяя полоса */}
+      <rect
+        y="7.475"
+        width="32"
+        height="8.05"
         fill="#2A66B7"
       />
-      <path
-        d="M32 15.525H0V23H32V15.525Z"
+
+      {/* Нижняя красная полоса */}
+      <rect
+        y="15.525"
+        width="32"
+        height="7.475"
         fill="#DC4437"
+      />
+
+      {/* Граница для консистентности с другими флагами */}
+      <rect
+        x="0.5"
+        y="0.5"
+        width="31"
+        height="22"
+        stroke="#E5E5E5"
+        strokeWidth="1"
+        fill="none"
       />
     </svg>
   )

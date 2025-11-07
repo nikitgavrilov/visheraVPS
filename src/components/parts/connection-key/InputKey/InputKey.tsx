@@ -1,4 +1,4 @@
-// InputKey.tsx (обновленная версия):
+// InputKey.tsx
 import React, { ChangeEvent } from "react"
 import CustomInput from "../../../UI/CustomInput/CustomInput"
 
@@ -18,7 +18,7 @@ const InputKey: React.FC<InputKeyProps> = ({ value, onChange, error, disabled = 
     <form>
       <CustomInput
         type="text"
-        placeholder="Key"
+        placeholder={disabled ? "Authenticating..." : "Key"}
         disabled={disabled}
         value={value}
         onChange={handleInputChange}

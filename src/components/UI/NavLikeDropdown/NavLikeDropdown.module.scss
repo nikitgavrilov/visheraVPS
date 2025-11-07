@@ -1,3 +1,4 @@
+// NavLikeDropdown.module.scss
 .link {
   text-decoration: none;
   color: var(--text-color);
@@ -21,5 +22,16 @@
     display: flex;
     align-items: center;
     gap: 5px;
+  }
+}
+
+// Добавляем стили для disabled состояния
+.link.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+  cursor: not-allowed;
+
+  &:hover {
+    background-color: var(--bg-color); // Убираем эффект hover
   }
 }
