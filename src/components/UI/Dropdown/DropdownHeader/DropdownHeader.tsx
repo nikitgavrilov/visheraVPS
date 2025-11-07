@@ -1,4 +1,4 @@
-// DropdownHeader.tsx
+// components/UI/Dropdown/DropdownHeader/DropdownHeader.tsx
 import React, { Dispatch, SetStateAction } from "react"
 import styles from "./DropdownHeader.module.scss"
 import Arrow from "../../../../icons/arrows/Arrow"
@@ -9,7 +9,7 @@ interface DropdownHeaderProps {
   isIconLeft: boolean
   isDropdownActive: boolean
   setIsDropdownActive: Dispatch<SetStateAction<boolean>>
-  disabled?: boolean // Добавляем пропс disabled
+  disabled?: boolean
 }
 
 const DropdownHeader: React.FC<DropdownHeaderProps> = ({
@@ -47,7 +47,7 @@ const DropdownHeader: React.FC<DropdownHeaderProps> = ({
             </>
           )}
         </div>
-        {!disabled && ( // Показываем стрелку только если не disabled
+        {!disabled && (
           <div className={styles.end}>
             <Arrow />
           </div>

@@ -52,7 +52,7 @@ i18n.use(initReactI18next).init({
       translation: {
         // info block
         subscription: "Подписка",
-        subscriptionDate: "Дата Подписки",
+        subscriptionDate: "Дата подписки",
         subscriptionDaysLeft: "Конец подписки",
         // info block
         // regimes block

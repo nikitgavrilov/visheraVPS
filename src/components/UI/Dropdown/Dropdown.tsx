@@ -1,4 +1,4 @@
-// Dropdown.tsx
+// components/UI/Dropdown/Dropdown.tsx
 import React, { useState } from "react"
 import styles from "./Dropdown.module.scss"
 import DropdownHeader from "./DropdownHeader/DropdownHeader"
@@ -12,7 +12,7 @@ interface DropdownProps {
   content: ISelectableItem[]
   selectedItem: ISelectableItem
   onSelect: (item: ISelectableItem) => void
-  disabled?: boolean // Добавляем пропс disabled
+  disabled?: boolean
 }
 
 const Dropdown = ({
@@ -22,16 +22,9 @@ const Dropdown = ({
   content,
   selectedItem,
   onSelect,
-  disabled = false, // Значение по умолчанию
+  disabled = false,
 }: DropdownProps) => {
   const [isDropdownActive, setIsDropdownActive] = useState(false)
-
-  // Если dropdown отключен, не позволяем открывать его
-  // const handleToggle = () => {
-  //   if (!disabled) {
-  //     setIsDropdownActive(prev => !prev)
-  //   }
-  // }
 
   return (
     <div className={`${styles.dropdown} ${disabled ? styles.disabled : ""}`}>
@@ -41,9 +34,9 @@ const Dropdown = ({
         isIconLeft={isIconLeft}
         isDropdownActive={isDropdownActive}
         setIsDropdownActive={setIsDropdownActive}
-        disabled={disabled} // Передаем пропс в Header
+        disabled={disabled}
       />
-      {!disabled && ( // Показываем контент только если не disabled
+      {!disabled && (
         <DropdownContent
           content={content}
           isDropdownActive={isDropdownActive}

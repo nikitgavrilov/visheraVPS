@@ -12,5 +12,5 @@
     "kazakhstan": "vless://3a921ed0-347b-4edf-9c9f-8a2754167cf7@45.134.14.248:443?type=tcp&security=reality&pbk=E9wpVAAtHdb4XZHUZ3woaAm92uWNQIDf5bTBKPunRh4&fp=chrome&sni=cloudflare.com&sid=5e2582&spx=%2F&flow=xtls-rprx-vision",
     "hongkong": "vless://16f39335-4c52-4774-bc39-d0e015dbf46a@94.228.168.124:443?type=tcp&security=reality&pbk=JSvlf7zaXDzIa1SDYyt2wYxeS7bWp4h-7E-XObe9eHs&fp=chrome&sni=max.ru&sid=f4841c&spx=%2F&flow=xtls-rprx-vision#Germany-Vishera"
   },
-  "authenticated_at": "2025-11-06T23:12:59.472466600Z"
+  "authenticated_at": "2025-11-07T17:15:29.005335200Z"
 }
