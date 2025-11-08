@@ -91,15 +91,6 @@ const CustomRule: React.FC<CustomRuleProps> = ({
       <div className={styles.field}>
         <CustomInput
           type="text"
-          placeholder="Rule Set"
-          value={data.ruleSet}
-          onChange={handleInputChange("ruleSet")}
-          disabled={!isRuleConfigurationActive}
-        />
-      </div>
-      <div className={styles.field}>
-        <CustomInput
-          type="text"
           placeholder="IP Cidr"
           value={data.IPCidr}
           onChange={handleInputChange("IPCidr")}

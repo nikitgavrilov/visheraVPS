@@ -1,30 +1,49 @@
 // PowerButton.tsx
-import React, { useState } from "react"
+import React from "react"
 import styles from "./PowerButton.module.scss"
 import PowerIcon from "../../../../icons/general/PowerIcon"
-import { useAuth } from "../../../../hooks/tauri/useAuth" // Импортируем хук авторизации
+import { useAuth } from "../../../../hooks/tauri/useAuth"
 
-const PowerButton: React.FC = () => {
-  const [isOn, setIsOn] = useState(false)
-  const { isAuthenticated } = useAuth() // Получаем статус авторизации
+interface PowerButtonProps {
+  isConnected: boolean
+  isConnecting: boolean
+  onPowerToggle: () => void
+  disabled?: boolean
+}
 
-  const togglePower = () => {
-    if (!isAuthenticated) return // Если не авторизован, ничего не делаем
-    setIsOn(!isOn)
+const PowerButton: React.FC<PowerButtonProps> = ({
+  isConnected,
+  isConnecting,
+  onPowerToggle,
+  disabled = false,
+}) => {
+  const { isAuthenticated } = useAuth()
+
+  const handleClick = () => {
+    if (!isAuthenticated || disabled) return
+    onPowerToggle()
   }
+
+  // Определяем состояние кнопки
+  let buttonState = "off"
+  if (isConnecting) buttonState = "connecting"
+  else if (isConnected) buttonState = "on"
 
   return (
     <div className={styles.powerButton}>
       <div
-        className={`${styles.circle} ${isOn ? styles.on : ""} ${
-          !isAuthenticated ? styles.disabled : ""
+        className={`${styles.circle} ${styles[buttonState]} ${
+          !isAuthenticated || disabled ? styles.disabled : ""
         }`}
-        onClick={togglePower}
+        onClick={handleClick}
       >
         <div className={styles.icon}>
           <PowerIcon />
         </div>
       </div>
+
+      {/* Индикатор состояния */}
+      {isConnecting && <div className={styles.connectingText}>Connecting...</div>}
     </div>
   )
 }

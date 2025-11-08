@@ -14,6 +14,12 @@ import FlagGermany from "../../../../icons/flags/FlagGermany"
 import FlagFinland from "../../../../icons/flags/FlagFinland"
 import FlagKorea from "../../../../icons/flags/FlagKorea"
 import { useAvailableLocations } from "../../../../hooks/tauri/useAvailableLocations"
+import { ISelectableItem } from "../../../../types/ISelectableItem"
+
+interface SelectServerProps {
+  selectedServer: IServer | null
+  onServerSelect: (server: IServer) => void
+}
 
 // Маппинг названий локаций на иконки
 const locationIcons: Record<string, React.ReactNode> = {
@@ -27,20 +33,11 @@ const locationIcons: Record<string, React.ReactNode> = {
   "Hong Kong": <FlagHK />,
 }
 
-const SelectServer: React.FC = () => {
-  const [selectedServer, setSelectedServer] = useState<IServer | null>(null)
+const SelectServer: React.FC<SelectServerProps> = ({ selectedServer, onServerSelect }) => {
   const [servers, setServers] = useState<IServer[]>([])
   const { t } = useTranslation()
-  const { isAuthenticated, user } = useAuth()
+  const { isAuthenticated } = useAuth() // Убрали неиспользуемый user
   const { locations, loading, error } = useAvailableLocations()
-
-  // Логируем состояние аутентификации
-  useEffect(() => {
-    console.log("🔐 [SelectServer] Auth state:", {
-      isAuthenticated,
-      user: user ? `${user.user_id} (sub until: ${user.subscription_valid_until})` : "null",
-    })
-  }, [isAuthenticated, user])
 
   // Преобразование локаций в формат IServer
   useEffect(() => {
@@ -52,57 +49,58 @@ const SelectServer: React.FC = () => {
     })
 
     if (locations.length > 0) {
-      const serverList: IServer[] = locations.map(([title, uri], index) => ({
+      const serverList: IServer[] = locations.map(([title, uri]) => ({
         id: title,
         title,
         icon: locationIcons[title] || <div>🌐</div>,
+        uri, // Добавляем URI
       }))
 
       console.log("✅ [SelectServer] Converted servers:", serverList)
       setServers(serverList)
 
+      // Устанавливаем первый сервер по умолчанию, если ничего не выбрано
       if (!selectedServer && serverList.length > 0) {
         console.log("🎯 [SelectServer] Setting default server:", serverList[0])
-        setSelectedServer(serverList[0])
+        onServerSelect(serverList[0])
       }
     } else if (!loading && locations.length === 0) {
       console.log("⚠️ [SelectServer] No locations received from backend")
     }
-  }, [locations, loading, error, selectedServer])
+  }, [locations, loading, error, selectedServer, onServerSelect])
 
-  const handleServerSelect = (server: IServer) => {
-    console.log("🎯 [SelectServer] Server selected:", server)
-    setSelectedServer(server)
+  // Функция для преобразования ISelectableItem обратно в IServer
+  const handleServerSelect = (item: ISelectableItem) => {
+    // Находим полный объект IServer по id
+    const selectedServer = servers.find(server => server.id === item.id)
+    if (selectedServer) {
+      console.log("🎯 [SelectServer] Server selected:", selectedServer)
+      onServerSelect(selectedServer)
+    } else {
+      console.error("Selected server not found in servers list")
+    }
   }
 
+  // Преобразуем IServer в ISelectableItem для Dropdown
+  const selectableServers: ISelectableItem[] = servers.map(server => ({
+    id: server.id,
+    title: server.title,
+    icon: server.icon,
+  }))
+
   // Заглушка для неаутентифицированных пользователей
-  const placeholderServer: IServer = {
-    id: -1,
-    title: t("selectServerPlaceholder") || "Select Server",
+  const placeholderServer: ISelectableItem = {
+    id: "-1",
+    title: "Unathorized user",
     icon: <div>🔒</div>,
   }
 
-  // Показываем ошибку, если есть
-  if (error) {
-    console.log("❌ [SelectServer] Rendering error state:", error)
-    return (
-      <div className={styles.selectServer}>
-        <h2 className={styles.title}>{t("selectServer")}</h2>
-        <div className={styles.error}>
-          Failed to load servers: {error}
-          <button
-            onClick={() => window.location.reload()}
-            className={styles.retryButton}
-          >
-            Retry
-          </button>
-        </div>
-      </div>
-    )
-  }
+  // Selected item для Dropdown (без uri)
+  const selectedItemForDropdown: ISelectableItem = selectedServer
+    ? { id: selectedServer.id, title: selectedServer.title, icon: selectedServer.icon }
+    : placeholderServer
 
   if (!isAuthenticated) {
-    console.log("🔒 [SelectServer] User not authenticated, showing placeholder")
     return (
       <div className={styles.selectServer}>
         <h2 className={styles.title}>{t("authMessage")}</h2>
@@ -120,7 +118,6 @@ const SelectServer: React.FC = () => {
   }
 
   if (loading) {
-    console.log("⏳ [SelectServer] Loading state")
     return (
       <div className={styles.selectServer}>
         <h2 className={styles.title}>{t("selectServer")}</h2>
@@ -130,7 +127,7 @@ const SelectServer: React.FC = () => {
           content={[]}
           isIconLeft={true}
           selectedItem={{
-            id: -2,
+            id: "-2",
             title: t("loading") || "Loading...",
             icon: <div>⏳</div>,
           }}
@@ -141,29 +138,18 @@ const SelectServer: React.FC = () => {
     )
   }
 
-  console.log("🎉 [SelectServer] Rendering servers dropdown:", {
-    serversCount: servers.length,
-    selectedServer,
-    availableServers: servers.map(s => s.title),
-  })
-
   return (
     <div className={styles.selectServer}>
       <h2 className={styles.title}>{t("selectServer")}</h2>
       <Dropdown
-        title={selectedServer?.title || placeholderServer.title}
-        icon={selectedServer?.icon || placeholderServer.icon}
-        content={servers}
+        title={selectedItemForDropdown.title}
+        icon={selectedItemForDropdown.icon}
+        content={selectableServers}
         isIconLeft={true}
-        selectedItem={selectedServer || placeholderServer}
+        selectedItem={selectedItemForDropdown}
         onSelect={handleServerSelect}
         disabled={!isAuthenticated || servers.length === 0}
       />
-
-      {/* Диагностическая информация (можно удалить после тестирования) */}
-      <div style={{ fontSize: "12px", color: "#666", marginTop: "8px" }}>
-        Loaded {servers.length} servers from server
-      </div>
     </div>
   )
 }

@@ -12,21 +12,26 @@
     height: 100px;
     border-radius: 100px;
     background-color: var(--bg-color);
-    transition: background-color 0.3s ease, box-shadow 0.3s ease;
+    transition: all 0.3s ease;
     box-shadow: 0 0 10px 0 rgba(0, 0, 0, 0.59);
 
     display: flex;
     justify-content: center;
     align-items: center;
 
-    &:hover {
+    &:hover:not(.disabled) {
       background-color: var(--hovered-bg-color);
     }
 
     .icon {
       margin: 15px 0 0 0;
+
+      svg path {
+        transition: fill 0.3s ease;
+      }
     }
 
+    // Состояние подключения
     &.on {
       background-color: #4caf50;
       box-shadow: 0 0 20px 0 #2da355;
@@ -37,16 +42,34 @@
       }
     }
 
-    // Добавляем стили для disabled состояния
+    // Состояние подключения
+    &.connecting {
+      background-color: #ff9800;
+      box-shadow: 0 0 20px 0 #ff9800;
+      animation: pulse 1.5s infinite;
+
+      .icon svg path {
+        fill: #ffffff !important;
+      }
+    }
+
+    // Отключенное состояние
     &.disabled {
       opacity: 0.5;
       cursor: not-allowed;
       pointer-events: none;
 
       &:hover {
-        background-color: var(--bg-color); // Убираем эффект hover
+        background-color: var(--bg-color);
       }
     }
+  }
+
+  .connectingText {
+    margin-top: 10px;
+    color: #ff9800;
+    font-size: 14px;
+    animation: pulse 1.5s infinite;
   }
 }
 
@@ -58,5 +81,17 @@
   100% {
     opacity: 1;
     transform: scale(1);
+  }
+}
+
+@keyframes pulse {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 1;
   }
 }
