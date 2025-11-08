@@ -8,8 +8,11 @@ resources/*.exe
 
 # Config files
 *.json
+debug_config.json
 !tauri.conf.json
 !capabilities/*.json
+!process_rules.json
+!rule_set_russia.json
 
 # Session and cache files
 user_session.json
