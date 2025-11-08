@@ -1,11 +1,10 @@
-// src/core/config.rs
-use serde::{Deserialize, Serialize};
+use crate::core::dns::{DnsScanResult, DnsTester};
 use crate::core::VisheraError;
-use crate::core::dns::{DnsTester, DnsScanResult};
-use url::Url;
+use crate::core::{INET4_ADDRESS, INET6_ADDRESS, TUN_INTERFACE, TUN_MTU};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
-use crate::core::{TUN_INTERFACE, TUN_MTU, INET4_ADDRESS, INET6_ADDRESS};
+use url::Url;
 
 // Разрешённые имена файлов правил (allowlist)
 pub const ALLOWED_RULE_FILES: &[&str] = &[
@@ -47,11 +46,13 @@ impl std::fmt::Display for RoutingMode {
 /// Валидирует имя файла правила: только из allowlist, без пути
 pub fn validate_rule_filename(filename: &str) -> Result<String, VisheraError> {
     if filename.contains('/') || filename.contains('\\') || filename.contains("..") {
-        return Err(VisheraError::InvalidConfig("Invalid rule filename: path traversal detected".to_string()));
+        return Err(VisheraError::InvalidConfig(
+            "Invalid rule filename: path traversal detected".to_string(),
+        ));
     }
     if !ALLOWED_RULE_FILES.contains(&filename) {
         return Err(VisheraError::InvalidConfig(format!(
-            "Rule file '{}' is not allowed. Allowed: {:?}", 
+            "Rule file '{}' is not allowed. Allowed: {:?}",
             filename, ALLOWED_RULE_FILES
         )));
     }
@@ -82,35 +83,62 @@ impl VisheraConfig {
         if uuid::Uuid::parse_str(uuid).is_err() {
             return Err(VisheraError::InvalidConfig("Invalid UUID format".into()));
         }
-        let server = url.host_str()
+        let server = url
+            .host_str()
             .ok_or_else(|| VisheraError::InvalidConfig("Missing server host".into()))?
             .to_string();
         let server_port = url.port().unwrap_or(443);
         let query: HashMap<String, String> = url.query_pairs().into_owned().collect();
-        let public_key = query.get("pbk")
+        let public_key = query
+            .get("pbk")
             .ok_or_else(|| VisheraError::InvalidConfig("Missing public key (pbk)".into()))?
             .clone();
-        let sni = query.get("sni")
+        let sni = query
+            .get("sni")
             .ok_or_else(|| VisheraError::InvalidConfig("Missing SNI".into()))?
             .clone();
-        let short_id = query.get("sid")
-            .unwrap_or(&"".to_string())
-            .clone();
+        let short_id = query.get("sid").unwrap_or(&"".to_string()).clone();
         let flow = query.get("flow").cloned();
-        let fingerprint = query.get("fp").cloned().unwrap_or_else(|| "chrome".to_string());
-        let security = query.get("security").cloned().unwrap_or_else(|| "reality".to_string());
-        let network_type = query.get("type").cloned().unwrap_or_else(|| "tcp".to_string());
+        let fingerprint = query
+            .get("fp")
+            .cloned()
+            .unwrap_or_else(|| "chrome".to_string());
+        let security = query
+            .get("security")
+            .cloned()
+            .unwrap_or_else(|| "reality".to_string());
+        let network_type = query
+            .get("type")
+            .cloned()
+            .unwrap_or_else(|| "tcp".to_string());
         if security != "reality" {
-            return Err(VisheraError::InvalidConfig("Only 'security=reality' is supported".into()));
+            return Err(VisheraError::InvalidConfig(
+                "Only 'security=reality' is supported".into(),
+            ));
         }
         let mut outbound = serde_json::Map::new();
-        outbound.insert("type".to_string(), serde_json::Value::String("vless".to_string()));
-        outbound.insert("uuid".to_string(), serde_json::Value::String(uuid.to_string()));
+        outbound.insert(
+            "type".to_string(),
+            serde_json::Value::String("vless".to_string()),
+        );
+        outbound.insert(
+            "uuid".to_string(),
+            serde_json::Value::String(uuid.to_string()),
+        );
         outbound.insert("server".to_string(), serde_json::Value::String(server));
-        outbound.insert("server_port".to_string(), serde_json::Value::Number(server_port.into()));
-        outbound.insert("tag".to_string(), serde_json::Value::String("proxy".to_string()));
+        outbound.insert(
+            "server_port".to_string(),
+            serde_json::Value::Number(server_port.into()),
+        );
+        outbound.insert(
+            "tag".to_string(),
+            serde_json::Value::String("proxy".to_string()),
+        );
         if network_type == "tcp" {
-            outbound.insert("packet_encoding".to_string(), serde_json::Value::String("xudp".to_string()));
+            outbound.insert(
+                "packet_encoding".to_string(),
+                serde_json::Value::String("xudp".to_string()),
+            );
         }
         if let Some(flow) = flow {
             if !flow.is_empty() && flow != "none" {
@@ -120,22 +148,34 @@ impl VisheraConfig {
         let mut tls_obj = serde_json::Map::new();
         tls_obj.insert("enabled".to_string(), serde_json::Value::Bool(true));
         tls_obj.insert("server_name".to_string(), serde_json::Value::String(sni));
-        tls_obj.insert("alpn".to_string(), serde_json::Value::Array(vec![
-            serde_json::Value::String("h2".to_string()),
-            serde_json::Value::String("http/1.1".to_string()),
-        ]));
+        tls_obj.insert(
+            "alpn".to_string(),
+            serde_json::Value::Array(vec![
+                serde_json::Value::String("h2".to_string()),
+                serde_json::Value::String("http/1.1".to_string()),
+            ]),
+        );
         tls_obj.insert("insecure".to_string(), serde_json::Value::Bool(false));
         let mut utls_obj = serde_json::Map::new();
         utls_obj.insert("enabled".to_string(), serde_json::Value::Bool(true));
-        utls_obj.insert("fingerprint".to_string(), serde_json::Value::String(fingerprint));
+        utls_obj.insert(
+            "fingerprint".to_string(),
+            serde_json::Value::String(fingerprint),
+        );
         tls_obj.insert("utls".to_string(), serde_json::Value::Object(utls_obj));
         let mut reality_obj = serde_json::Map::new();
         reality_obj.insert("enabled".to_string(), serde_json::Value::Bool(true));
-        reality_obj.insert("public_key".to_string(), serde_json::Value::String(public_key));
+        reality_obj.insert(
+            "public_key".to_string(),
+            serde_json::Value::String(public_key),
+        );
         if !short_id.is_empty() {
             reality_obj.insert("short_id".to_string(), serde_json::Value::String(short_id));
         }
-        tls_obj.insert("reality".to_string(), serde_json::Value::Object(reality_obj));
+        tls_obj.insert(
+            "reality".to_string(),
+            serde_json::Value::Object(reality_obj),
+        );
         outbound.insert("tls".to_string(), serde_json::Value::Object(tls_obj));
 
         log::info!("🔧 Starting automatic DNS configuration...");
@@ -155,20 +195,23 @@ impl VisheraConfig {
     pub async fn to_singbox_config(&self) -> Result<String, VisheraError> {
         self.validate()?;
         let (route_rules, final_outbound) = match self.routing_mode {
-            RoutingMode::Global => (
-                self.generate_global_rules(),
-                "proxy".to_string()
-            ),
+            RoutingMode::Global => (self.generate_global_rules(), "proxy".to_string()),
             RoutingMode::Rule => {
-                let rule_path = self.rule_set_path.as_deref().unwrap_or("rule_set_russia.json");
+                let rule_path = self
+                    .rule_set_path
+                    .as_deref()
+                    .unwrap_or("rule_set_russia.json");
                 validate_rule_filename(rule_path)?;
                 self.generate_rule_rules(rule_path)?
-            },
+            }
             RoutingMode::Custom => {
-                let custom_path = self.custom_rule_set_path.as_deref().unwrap_or("custom_rule_set.json");
+                let custom_path = self
+                    .custom_rule_set_path
+                    .as_deref()
+                    .unwrap_or("custom_rule_set.json");
                 validate_rule_filename(custom_path)?;
                 self.generate_rule_rules(custom_path)?
-            },
+            }
         };
 
         let dns_block = if let Some(dns_config) = &self.dns_config {
@@ -223,32 +266,42 @@ impl VisheraConfig {
     fn generate_dynamic_dns_config(&self, dns_config: &serde_json::Value) -> serde_json::Value {
         let direct_servers: Vec<String> = dns_config["direct_addresses"]
             .as_array()
-            .map(|arr| arr.iter().filter_map(|v| v.as_str().map(String::from)).collect())
-            .unwrap_or_else(|| vec![
-                "udp://223.5.5.5".to_string(),
-                "udp://223.6.6.6".to_string(),
-                "udp://1.1.1.1".to_string(),
-                "udp://1.0.0.1".to_string(),
-                "udp://8.8.8.8".to_string(),
-                "udp://8.8.4.4".to_string(),
-                "tls://9.9.9.9".to_string(),
-                "https://dns.quad9.net/dns-query".to_string()
-            ]);
-            
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_else(|| {
+                vec![
+                    "udp://223.5.5.5".to_string(),
+                    "udp://223.6.6.6".to_string(),
+                    "udp://1.1.1.1".to_string(),
+                    "udp://1.0.0.1".to_string(),
+                    "udp://8.8.8.8".to_string(),
+                    "udp://8.8.4.4".to_string(),
+                ]
+            });
+
         let proxy_servers: Vec<String> = dns_config["proxy_addresses"]
             .as_array()
-            .map(|arr| arr.iter().filter_map(|v| v.as_str().map(String::from)).collect())
-            .unwrap_or_else(|| vec![
-                "tls://1.1.1.1".to_string(),
-                "tls://1.0.0.1".to_string(),
-                "https://dns.cloudflare.com/dns-query".to_string(),
-                "tls://8.8.8.8".to_string(),
-                "tls://8.8.4.4".to_string(),
-                "https://dns.google/dns-query".to_string()
-            ]);
+            .map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_else(|| {
+                vec![
+                    "tls://1.1.1.1".to_string(),
+                    "tls://1.0.0.1".to_string(),
+                    "https://dns.cloudflare.com/dns-query".to_string(),
+                    "tls://8.8.8.8".to_string(),
+                    "tls://8.8.4.4".to_string(),
+                    "https://dns.google/dns-query".to_string(),
+                ]
+            });
 
         let mut servers = Vec::new();
-        
+
         // Создаем 6 proxy DNS серверов (только TLS/HTTPS)
         for (i, server) in proxy_servers.iter().enumerate() {
             if i < 6 {
@@ -259,7 +312,7 @@ impl VisheraConfig {
                 }));
             }
         }
-        
+
         // Создаем 6 direct DNS серверов (любые протоколы)
         for (i, server) in direct_servers.iter().enumerate() {
             if i < 6 {
@@ -272,7 +325,7 @@ impl VisheraConfig {
 
         // Создаем правила для ВСЕХ серверов каждого типа
         let mut rules = Vec::new();
-        
+
         // Правила для proxy трафика - используем все 6 proxy серверов
         for i in 0..6 {
             rules.push(serde_json::json!({
@@ -280,7 +333,7 @@ impl VisheraConfig {
                 "server": format!("proxy-dns-{}", i)
             }));
         }
-        
+
         // Правила для direct трафика - используем все 6 direct серверов
         for i in 0..6 {
             rules.push(serde_json::json!({
@@ -309,18 +362,17 @@ impl VisheraConfig {
             serde_json::json!({ "tag": "proxy-dns-3", "address": "tls://1.0.0.1", "detour": "proxy" }),
             serde_json::json!({ "tag": "proxy-dns-4", "address": "https://dns.google/dns-query", "detour": "proxy" }),
             serde_json::json!({ "tag": "proxy-dns-5", "address": "tls://9.9.9.9", "detour": "proxy" }),
-            
             // 6 direct DNS серверов (любые протоколы)
             serde_json::json!({ "tag": "direct-dns-0", "address": "udp://223.5.5.5" }),
             serde_json::json!({ "tag": "direct-dns-1", "address": "udp://223.6.6.6" }),
             serde_json::json!({ "tag": "direct-dns-2", "address": "udp://1.1.1.1" }),
             serde_json::json!({ "tag": "direct-dns-3", "address": "udp://1.0.0.1" }),
-            serde_json::json!({ "tag": "direct-dns-4", "address": "tls://dns.quad9.net" }), // TLS для direct
-            serde_json::json!({ "tag": "direct-dns-5", "address": "https://doh.pub/dns-query" }) // HTTPS для direct
+            serde_json::json!({ "tag": "direct-dns-4", "address": "udp://8.8.8.8" }),
+            serde_json::json!({ "tag": "direct-dns-5", "address": "udp://8.8.4.4" }),
         ];
 
         let mut rules = Vec::new();
-        
+
         // Правила для ВСЕХ 6 proxy серверов
         for i in 0..6 {
             rules.push(serde_json::json!({
@@ -328,7 +380,7 @@ impl VisheraConfig {
                 "server": format!("proxy-dns-{}", i)
             }));
         }
-        
+
         // Правила для ВСЕХ 6 direct серверов
         for i in 0..6 {
             rules.push(serde_json::json!({
@@ -354,25 +406,33 @@ impl VisheraConfig {
             serde_json::json!({
                 "ip_cidr": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16"],
                 "outbound": "direct"
-            })
+            }),
         ]
     }
 
-    fn generate_rule_rules(&self, rule_file_path: &str) -> Result<(Vec<serde_json::Value>, String), VisheraError> {
+    fn generate_rule_rules(
+        &self,
+        rule_file_path: &str,
+    ) -> Result<(Vec<serde_json::Value>, String), VisheraError> {
         if !Path::new(rule_file_path).exists() {
-            return Err(VisheraError::InvalidConfig(format!("Rule file not found: {}", rule_file_path)));
+            return Err(VisheraError::InvalidConfig(format!(
+                "Rule file not found: {}",
+                rule_file_path
+            )));
         }
         let rule_content = std::fs::read_to_string(rule_file_path)
             .map_err(|e| VisheraError::InvalidConfig(format!("Failed to read rule file: {}", e)))?;
         let rule_config: serde_json::Value = serde_json::from_str(&rule_content)
             .map_err(|e| VisheraError::InvalidConfig(format!("Invalid rule file format: {}", e)))?;
 
-        let route_rules = rule_config.get("route_rules")
+        let route_rules = rule_config
+            .get("route_rules")
             .and_then(|r| r.as_array())
             .cloned()
             .unwrap_or_else(|| vec![]);
 
-        let final_outbound = rule_config.get("final_outbound")
+        let final_outbound = rule_config
+            .get("final_outbound")
             .and_then(|f| f.as_str())
             .unwrap_or("direct")
             .to_string();
@@ -395,50 +455,80 @@ impl VisheraConfig {
         self.custom_rule_set_path = path;
     }
 
+    // ИСПРАВЛЕННАЯ ФУНКЦИЯ С ВСЕМИ ВАРИАНТАМИ MATCH
     pub fn validate(&self) -> Result<(), VisheraError> {
-        let outbound = self.proxy.as_object().ok_or_else(|| {
-            VisheraError::InvalidConfig("Proxy must be an object".to_string())
-        })?;
+        let outbound = self
+            .proxy
+            .as_object()
+            .ok_or_else(|| VisheraError::InvalidConfig("Proxy must be an object".to_string()))?;
+
         let required = ["type", "server", "server_port", "uuid"];
         for field in required {
             if !outbound.contains_key(field) {
-                return Err(VisheraError::InvalidConfig(format!("Missing field: {}", field)));
+                return Err(VisheraError::InvalidConfig(format!(
+                    "Missing field: {}",
+                    field
+                )));
             }
         }
+
         if let Some(tls) = outbound.get("tls").and_then(|t| t.as_object()) {
             if tls.get("enabled") != Some(&serde_json::Value::Bool(true)) {
-                return Err(VisheraError::InvalidConfig("TLS must be enabled".to_string()));
+                return Err(VisheraError::InvalidConfig(
+                    "TLS must be enabled".to_string(),
+                ));
             }
             if let Some(reality) = tls.get("reality").and_then(|r| r.as_object()) {
                 if reality.get("enabled") != Some(&serde_json::Value::Bool(true)) {
-                    return Err(VisheraError::InvalidConfig("Reality must be enabled".to_string()));
+                    return Err(VisheraError::InvalidConfig(
+                        "Reality must be enabled".to_string(),
+                    ));
                 }
                 if !reality.contains_key("public_key") {
-                    return Err(VisheraError::InvalidConfig("Missing public key in Reality".to_string()));
+                    return Err(VisheraError::InvalidConfig(
+                        "Missing public key in Reality".to_string(),
+                    ));
                 }
             }
         }
+
+        // ПРАВИЛЬНЫЙ MATCH СО ВСЕМИ ВАРИАНТАМИ
         match self.routing_mode {
             RoutingMode::Rule => {
-                let path = self.rule_set_path.as_deref().unwrap_or("rule_set_russia.json");
+                let path = self
+                    .rule_set_path
+                    .as_deref()
+                    .unwrap_or("rule_set_russia.json");
                 validate_rule_filename(path)?;
                 if !Path::new(path).exists() {
-                    return Err(VisheraError::InvalidConfig(format!("Rule set file not found: {}", path)));
+                    return Err(VisheraError::InvalidConfig(format!(
+                        "Rule set file not found: {}",
+                        path
+                    )));
                 }
             }
             RoutingMode::Custom => {
-                let path = self.custom_rule_set_path.as_deref().unwrap_or("custom_rule_set.json");
+                let path = self
+                    .custom_rule_set_path
+                    .as_deref()
+                    .unwrap_or("custom_rule_set.json");
                 validate_rule_filename(path)?;
                 if !Path::new(path).exists() {
-                    return Err(VisheraError::InvalidConfig(format!("Custom rule set file not found: {}", path)));
+                    return Err(VisheraError::InvalidConfig(format!(
+                        "Custom rule set file not found: {}",
+                        path
+                    )));
                 }
             }
-            _ => {}
+            RoutingMode::Global => {
+                // Для Global mode нет дополнительной валидации
+            }
         }
+
         Ok(())
     }
 
-    pub fn create_test_config() -> String {
+    pub fn create_compatible_test_config() -> String {
         serde_json::to_string_pretty(&serde_json::json!({
             "log": { "level": "debug", "timestamp": true },
             "inbounds": [{
@@ -451,10 +541,7 @@ impl VisheraConfig {
             }],
             "outbounds": [{ "type": "direct", "tag": "direct" }],
             "route": { "auto_detect_interface": true, "final": "direct" }
-        })).unwrap()
-    }
-
-    pub fn create_compatible_test_config() -> String {
-        Self::create_test_config()
+        }))
+        .unwrap()
     }
 }

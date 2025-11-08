@@ -1,12 +1,11 @@
-// src-backend/src/core/auth.rs
-use serde::{Deserialize, Serialize};
-use std::sync::Arc;
-use tokio::sync::Mutex;
+use super::session_manager::SessionManager;
+use crate::core::{DatabaseManager, User, VisheraError};
 use chrono::{NaiveDate, Utc};
-use crate::core::{VisheraError, DatabaseManager, User};
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
-use super::session_manager::SessionManager;
+use std::sync::Arc;
+use tokio::sync::Mutex;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserSession {
@@ -55,10 +54,10 @@ pub struct AuthManager {
 
 impl AuthManager {
     pub fn new(db_manager: Arc<DatabaseManager>) -> Self {
-        let session_file = PathBuf::from("user_session.json");
+        let session_file = crate::get_app_data_file("user_session.json")
+            .unwrap_or_else(|_| PathBuf::from("user_session.json"));
         let cli_session_manager = SessionManager::new();
-        
-        // Загружаем сессию из файла при создании менеджера
+
         let current_session = match Self::load_session_from_file(&session_file) {
             Ok(session) => {
                 log::info!("Loaded session from file for user: {}", session.user_id);
@@ -79,24 +78,23 @@ impl AuthManager {
         }
     }
 
-    /// Загрузка сессии из файла
     fn load_session_from_file(session_file: &PathBuf) -> Result<UserSession, VisheraError> {
         if !session_file.exists() {
-            return Err(VisheraError::Other("Session file does not exist".to_string()));
+            return Err(VisheraError::Other(
+                "Session file does not exist".to_string(),
+            ));
         }
 
-        let session_content = fs::read_to_string(session_file)
-            .map_err(|e| VisheraError::IoError(e))?;
+        let session_content =
+            fs::read_to_string(session_file).map_err(|e| VisheraError::IoError(e))?;
 
-        let session: UserSession = serde_json::from_str(&session_content)
-            .map_err(|e| VisheraError::JsonError(e))?;
+        let session: UserSession =
+            serde_json::from_str(&session_content).map_err(|e| VisheraError::JsonError(e))?;
 
-        // Проверяем, не истекла ли сессия (24 часа)
         let now = Utc::now();
         let session_age = now - session.authenticated_at;
-        
+
         if session_age.num_hours() > 24 {
-            // Удаляем просроченную сессию
             let _ = fs::remove_file(session_file);
             return Err(VisheraError::Other("Session expired".to_string()));
         }
@@ -104,47 +102,41 @@ impl AuthManager {
         Ok(session)
     }
 
-    /// Сохранение сессии в файл
     fn save_session_to_file(&self, session: &UserSession) -> Result<(), VisheraError> {
-        let session_json = serde_json::to_string_pretty(session)
-            .map_err(|e| VisheraError::JsonError(e))?;
+        let session_json =
+            serde_json::to_string_pretty(session).map_err(|e| VisheraError::JsonError(e))?;
 
-        fs::write(&self.session_file, session_json)
-            .map_err(|e| VisheraError::IoError(e))?;
+        fs::write(&self.session_file, session_json).map_err(|e| VisheraError::IoError(e))?;
 
         log::debug!("Session saved to: {:?}", self.session_file);
         Ok(())
     }
 
-    /// Удаление файла сессии
     fn delete_session_file(&self) -> Result<(), VisheraError> {
         if self.session_file.exists() {
-            fs::remove_file(&self.session_file)
-                .map_err(|e| VisheraError::IoError(e))?;
+            fs::remove_file(&self.session_file).map_err(|e| VisheraError::IoError(e))?;
             log::debug!("Session file deleted: {:?}", self.session_file);
         }
         Ok(())
     }
 
-    /// Аутентификация пользователя по ключу
     pub async fn authenticate(&self, user_key: &str) -> Result<UserSession, VisheraError> {
         log::info!("🔐 Attempting authentication for key: {}", user_key);
-        
-        // Ищем пользователя по ключу
-        let user = self.db_manager.get_user_by_key(user_key).await?
+
+        let user = self
+            .db_manager
+            .get_user_by_key(user_key)
+            .await?
             .ok_or_else(|| VisheraError::UserNotFound("Invalid user key".to_string()))?;
 
-        // Проверяем подписку
         let today = Utc::now().naive_utc().date();
         if user.subscription_day_left < today {
             return Err(VisheraError::SubscriptionExpired);
         }
 
-        // Сохраняем данные до перемещения user
         let user_id = user.user_id.clone();
         let subscription_valid_until = user.subscription_day_left;
-        
-        // Создаем сессию
+
         let session = UserSession {
             user_id,
             user_key: user_key.to_string(),
@@ -153,14 +145,11 @@ impl AuthManager {
             authenticated_at: Utc::now(),
         };
 
-        // Сохраняем сессию в памяти
         let mut current_session = self.current_session.lock().await;
         *current_session = Some(session.clone());
-        
-        // Сохраняем сессию в файл
+
         self.save_session_to_file(&session)?;
-        
-        // Обновляем время последнего обновления
+
         let mut last_update = self.last_update.lock().await;
         *last_update = Utc::now();
 
@@ -168,50 +157,46 @@ impl AuthManager {
         Ok(session)
     }
 
-    /// Аутентификация для CLI с сохранением сессии
     pub async fn authenticate_for_cli(&self, user_key: &str) -> Result<UserSession, VisheraError> {
         let session = self.authenticate(user_key).await?;
-        
-        // Сохраняем CLI сессию
+
         self.cli_session_manager.save_session(user_key, "login")?;
-        
+
         Ok(session)
     }
 
-    /// Проверка валидности текущей сессии
     pub async fn validate_session(&self) -> Result<UserSession, VisheraError> {
-        // Сначала проверяем память
         let session = self.current_session.lock().await;
-        
+
         if let Some(session) = session.as_ref() {
-            // Проверяем валидность сессии в памяти
             let now = Utc::now();
             let session_age = now - session.authenticated_at;
-            
+
             if session_age.num_hours() <= 24 {
                 return Ok(session.clone());
             }
         }
 
-        // Если в памяти нет валидной сессии, пробуем CLI сессию
         drop(session);
-        
-        if let Some(cli_user_key) = self.cli_session_manager.get_last_user_key() {
+
+        if let Ok(Some(cli_session)) = self.cli_session_manager.load_session() {
             log::info!("🔄 Attempting to re-authenticate using CLI session...");
-            return self.authenticate(&cli_user_key).await;
+            return self.authenticate(&cli_session.user_key).await;
         }
 
-        // Если CLI сессии нет, пробуем файл сессии
         match Self::load_session_from_file(&self.session_file) {
             Ok(file_session) => {
-                log::info!("📁 Session loaded from file for user: {}", file_session.user_id);
-                
+                log::info!(
+                    "📁 Session loaded from file for user: {}",
+                    file_session.user_id
+                );
+
                 let mut current_session = self.current_session.lock().await;
                 *current_session = Some(file_session.clone());
-                
+
                 let mut last_update = self.last_update.lock().await;
                 *last_update = Utc::now();
-                
+
                 Ok(file_session)
             }
             Err(e) => {
@@ -221,33 +206,31 @@ impl AuthManager {
         }
     }
 
-    /// Обновление данных пользователя из БД
     pub async fn refresh_user_data(&self) -> Result<UserSession, VisheraError> {
         log::info!("🔄 Refreshing user data from database...");
-        
-        // Извлекаем user_key без удержания блокировки
+
         let user_key = {
             let session_guard = self.current_session.lock().await;
-            session_guard.as_ref()
+            session_guard
+                .as_ref()
                 .map(|session| session.user_key.clone())
                 .ok_or_else(|| VisheraError::Other("No active session".to_string()))?
         };
 
-        // Получаем актуальные данные из БД
-        let user = self.db_manager.get_user_by_key(&user_key).await?
+        let user = self
+            .db_manager
+            .get_user_by_key(&user_key)
+            .await?
             .ok_or_else(|| VisheraError::UserNotFound("User not found".to_string()))?;
 
-        // Проверяем подписку
         let today = Utc::now().naive_utc().date();
         if user.subscription_day_left < today {
             return Err(VisheraError::SubscriptionExpired);
         }
 
-        // Сохраняем данные до перемещения user
         let user_id = user.user_id.clone();
         let subscription_valid_until = user.subscription_day_left;
 
-        // Обновляем сессию
         let updated_session = UserSession {
             user_id,
             user_key,
@@ -258,10 +241,9 @@ impl AuthManager {
 
         let mut current_session = self.current_session.lock().await;
         *current_session = Some(updated_session.clone());
-        
-        // Сохраняем обновленную сессию в файл
+
         self.save_session_to_file(&updated_session)?;
-        
+
         let mut last_update = self.last_update.lock().await;
         *last_update = Utc::now();
 
@@ -269,36 +251,30 @@ impl AuthManager {
         Ok(updated_session)
     }
 
-    /// Получение текущей сессии
     pub async fn get_current_session(&self) -> Option<UserSession> {
         self.current_session.lock().await.clone()
     }
 
-    /// Выход из системы - УЛУЧШЕННАЯ ВЕРСИЯ с отключением VPN
     pub async fn logout(&self) -> Result<(), VisheraError> {
         log::info!("🚪 Starting logout process...");
-        
-        // Сначала получаем информацию о сессии для логирования
+
         let session_info = {
             let session_guard = self.current_session.lock().await;
             session_guard.as_ref().map(|s| s.user_id.clone())
         };
-        
+
         if let Some(user_id) = session_info {
             log::info!("👤 Logging out user: {}", user_id);
         }
 
-        // Очищаем сессию в памяти
         {
             let mut session = self.current_session.lock().await;
             *session = None;
         }
 
-        // Удаляем файлы сессий
         let file_result = self.delete_session_file();
         let cli_result = self.cli_session_manager.clear_session();
 
-        // Логируем результаты очистки файлов
         if let Err(e) = file_result {
             log::warn!("⚠️ Failed to delete session file: {}", e);
         } else {
@@ -315,10 +291,9 @@ impl AuthManager {
         Ok(())
     }
 
-    /// Проверка доступа к конкретной локации
     pub async fn check_location_access(&self, location: &str) -> Result<String, VisheraError> {
         let session = self.validate_session().await?;
-        
+
         let server_uri = match location {
             "usa" => session.servers.usa,
             "netherlands" => session.servers.netherlands,
@@ -328,27 +303,37 @@ impl AuthManager {
             "korea" => session.servers.korea,
             "kazakhstan" => session.servers.kazakhstan,
             "hongkong" => session.servers.hongkong,
-            _ => return Err(VisheraError::InvalidConfig(format!("Unknown location: {}", location))),
+            _ => {
+                return Err(VisheraError::InvalidConfig(format!(
+                    "Unknown location: {}",
+                    location
+                )))
+            }
         };
 
         if server_uri.is_empty() {
-            return Err(VisheraError::InvalidConfig(format!("Location {} not available for this user", location)));
+            return Err(VisheraError::InvalidConfig(format!(
+                "Location {} not available for this user",
+                location
+            )));
         }
 
         Ok(server_uri)
     }
 
-    /// Получение всех доступных локаций пользователя
     pub async fn get_available_locations(&self) -> Result<Vec<(String, String)>, VisheraError> {
         let session = self.validate_session().await?;
-        
+
         let mut locations = Vec::new();
-        
+
         if !session.servers.usa.is_empty() {
             locations.push(("USA".to_string(), session.servers.usa.clone()));
         }
         if !session.servers.netherlands.is_empty() {
-            locations.push(("Netherlands".to_string(), session.servers.netherlands.clone()));
+            locations.push((
+                "Netherlands".to_string(),
+                session.servers.netherlands.clone(),
+            ));
         }
         if !session.servers.germany.is_empty() {
             locations.push(("Germany".to_string(), session.servers.germany.clone()));
@@ -372,12 +357,11 @@ impl AuthManager {
         Ok(locations)
     }
 
-    /// Получение информации о подписке
     pub async fn get_subscription_info(&self) -> Result<(NaiveDate, NaiveDate, i64), VisheraError> {
         let session = self.validate_session().await?;
         let today = Utc::now().naive_utc().date();
         let days_left = (session.subscription_valid_until - today).num_days();
-        
+
         Ok((today, session.subscription_valid_until, days_left))
     }
 }

@@ -1,7 +1,8 @@
+// RoutesApp.tsx
 import React, { lazy } from "react"
 import { Route, Routes } from "react-router-dom"
 import { useThemeClass } from "../hooks/useThemeClass"
-// import { useAuth } from "../hooks/tauri/useAuth"
+import ProtectedRoute from "./ProtectedRoute"
 
 const Home = lazy(() => import("./../pages/Home/Home"))
 const Settings = lazy(() => import("./../pages/Settings/Settings"))
@@ -14,16 +15,13 @@ const RoutesApp: React.FC = () => {
   const navigationRoutes = [
     { path: "/", element: <Home /> },
     { path: "/settings", element: <Settings /> },
-    { path: "/rules", element: <RuleSettings /> },
+    {
+      path: "/rules",
+      element: <RuleSettings />,
+      protected: true,
+    },
     { path: "/connection-key", element: <ConnectionKey /> },
   ]
-
-  // should be a spinner!!!
-  // const { loading } = useAuth()
-
-  // if (loading) {
-  //   return <div>Loading...</div>
-  // }
 
   return (
     <Routes>
@@ -31,7 +29,9 @@ const RoutesApp: React.FC = () => {
         <Route
           key={route.path}
           path={route.path}
-          element={route.element}
+          element={
+            route.protected ? <ProtectedRoute>{route.element}</ProtectedRoute> : route.element
+          }
         />
       ))}
     </Routes>

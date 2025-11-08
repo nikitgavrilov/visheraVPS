@@ -1,15 +1,14 @@
-// src-backend/src/main.rs
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
-use vishera_backend::{
+use visheravps_lib::{
     auto_configure_dns, create_vishera_manager, debug_manager_state, generate_custom_rule_config,
-    generate_optimized_dns_config, get_auth_manager, get_database_manager, get_dns_scan_results,
-    get_status, get_vishera_manager, init_vishera_backend, is_backend_initialized, ping_server,
-    quick_connect, quick_disconnect, test_dns_servers, RoutingMode, SessionManager, VisheraConfig,
-    VisheraError, AUTH_MANAGER, DATABASE_MANAGER, TUN_INTERFACE, VISHERA_MANAGER,
+    generate_optimized_dns_config, get_app_data_file, get_auth_manager, get_database_manager,
+    get_dns_scan_results, get_status, get_vishera_manager, init_vishera_backend,
+    is_auth_manager_initialized, is_backend_initialized, is_database_manager_initialized,
+    is_vishera_manager_initialized, ping_server, quick_connect, quick_disconnect,
+    CreateUserRequest, CustomRuleRequest, RoutingMode, SessionManager, UpdateUserRequest,
+    VisheraConfig, VisheraError, TUN_INTERFACE,
 };
-// Исправляем импорты для структур базы данных
-use vishera_backend::core::{CreateUserRequest, UpdateUserRequest};
 
 #[derive(Parser)]
 #[command(name = "Vishera Client")]
@@ -21,172 +20,97 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
-    /// Connect to Vishera server
     Connect {
-        /// VLESS URI (e.g., vless://uuid@server:443?security=reality...)
         #[arg(long)]
         uri: String,
-
-        /// Routing mode
         #[arg(short, long, default_value = "global")]
         mode: RoutingMode,
-
-        /// Custom rule set path (for custom mode)
         #[arg(long)]
         custom_rules: Option<PathBuf>,
     },
-
-    /// Disconnect Vishera
     Disconnect,
-
-    /// Get Vishera status
     Status,
-
-    /// Check configuration
     Check {
-        /// VLESS URI to check
         #[arg(long)]
         uri: String,
     },
-
-    /// Test sing-box installation
     Test,
-
-    /// Generate custom rule configuration
-    GenerateCustomRules {
-        /// Process names to include in rules
-        #[arg(required = true)]
-        processes: Vec<String>,
+    GenerateAdvancedRules {
+        #[arg(short, long)]
+        processes: Option<Vec<String>>,
+        #[arg(short, long)]
+        custom_processes: Option<Vec<String>>,
+        #[arg(short, long)]
+        domains: Option<Vec<String>>,
+        #[arg(short, long)]
+        ip_cidrs: Option<Vec<String>>,
     },
-
-    /// Test DNS servers (legacy method)
-    TestDns,
-
-    /// Auto-configure DNS servers (new improved method)
     AutoConfigureDns,
-
-    /// Get DNS scan results
     DnsScanResults,
-
-    /// Generate optimized DNS configuration
     GenerateDnsConfig,
-
-    /// Ping a server
     Ping {
-        /// Server hostname or IP
         #[arg(long)]
         server: String,
-
-        /// Server port
         #[arg(short, long, default_value = "443")]
         port: u16,
     },
-
-    /// Database operations
     Db {
         #[command(subcommand)]
         command: DbCommands,
     },
-
-    /// User authentication and session management
     Auth {
         #[command(subcommand)]
         command: AuthCommands,
     },
-
-    /// Diagnostic information
     Diagnostics,
 }
 
 #[derive(Subcommand)]
 enum DbCommands {
-    /// Create a test user
     CreateTestUser,
-
-    /// Create user with custom data
     CreateUser {
-        /// User ID
         #[arg(long)]
         user_id: String,
-
-        /// Subscription days
         #[arg(short, long, default_value = "30")]
         days: u32,
-
-        /// User key
         #[arg(short, long)]
         key: String,
     },
-
-    /// List all users
     ListUsers,
-
-    /// Get user by ID
     GetUser {
-        /// User ID
         #[arg(long)]
         user_id: String,
     },
-
-    /// Check user subscription
     CheckSubscription {
-        /// User ID
         #[arg(long)]
         user_id: String,
     },
-
-    /// Test database connection
     TestConnection,
-
-    /// Update user servers
     UpdateUserServers {
-        /// User ID
         #[arg(long)]
         user_id: String,
-
-        /// USA server
         #[arg(long)]
         usa: Option<String>,
-
-        /// Netherlands server
         #[arg(long)]
         netherlands: Option<String>,
-
-        /// Germany server
         #[arg(long)]
         germany: Option<String>,
-
-        /// Finland server
         #[arg(long)]
         finland: Option<String>,
-
-        /// Serbia server
         #[arg(long)]
         serbia: Option<String>,
-
-        /// Korea server
         #[arg(long)]
         korea: Option<String>,
-
-        /// Kazakhstan server
         #[arg(long)]
         kazakhstan: Option<String>,
-
-        /// Hong Kong server
         #[arg(long)]
         hongkong: Option<String>,
     },
-
-    /// Delete user
     DeleteUser {
-        /// User ID
         #[arg(long)]
         user_id: String,
     },
-
-    /// Get user servers
     GetUserServers {
-        /// User ID
         #[arg(long)]
         user_id: String,
     },
@@ -194,40 +118,21 @@ enum DbCommands {
 
 #[derive(Subcommand)]
 enum AuthCommands {
-    /// Authenticate with user key
     Login {
-        /// User key for authentication
         #[arg(long)]
         user_key: String,
     },
-
-    /// Get current session info
     Session,
-
-    /// Validate current session
     Validate,
-
-    /// Logout current user
     Logout,
-
-    /// Get available locations for current user
     Locations,
-
-    /// Refresh user data from database
     Refresh,
-
-    /// Connect to specific location
     Connect {
-        /// Location name (usa, netherlands, germany, etc.)
         #[arg(long)]
         location: String,
-
-        /// Routing mode
         #[arg(short, long, default_value = "global")]
         mode: RoutingMode,
     },
-
-    /// Get subscription information
     Subscription,
 }
 
@@ -235,22 +140,18 @@ enum AuthCommands {
 async fn main() -> Result<(), VisheraError> {
     env_logger::init();
 
-    // Инициализируем бэкенд с обработкой ошибок
     log::info!("🔧 Initializing Vishera backend...");
     match init_vishera_backend().await {
         Ok(()) => log::info!("✅ Backend initialized successfully"),
         Err(e) => {
             log::warn!("⚠️ Backend initialization warning: {}, continuing...", e);
-            // Не прерываем выполнение, так как некоторые компоненты могут работать
         }
     }
 
     let cli = Cli::parse();
 
-    // Для команд, требующих полной инициализации, проверяем статус
     match &cli.command {
         Commands::Auth { command: _ } | Commands::Db { command: _ } => {
-            // Для auth и db команд проверяем инициализацию
             if !is_backend_initialized() {
                 eprintln!("❌ Backend not properly initialized. Please check database connection and try again.");
                 return Ok(());
@@ -270,7 +171,6 @@ async fn main() -> Result<(), VisheraError> {
             println!("🌐 Mode: {:?}", mode);
             println!("🔧 Interface: {}", TUN_INTERFACE);
 
-            // Используем custom_rules чтобы избежать предупреждения
             let _ = &custom_rules;
 
             let status = quick_connect(&uri, mode).await?;
@@ -285,7 +185,7 @@ async fn main() -> Result<(), VisheraError> {
             println!("   Mode: {}", mode);
 
             if let Some(pid) = status.pid {
-                std::fs::write("vishera.pid", pid.to_string())?;
+                std::fs::write(get_app_data_file("vishera.pid")?, pid.to_string())?;
                 println!("   📝 PID saved to vishera.pid");
             }
 
@@ -301,8 +201,8 @@ async fn main() -> Result<(), VisheraError> {
             println!("   Running: {}", status.running);
             println!("   Connected: {}", status.connected);
 
-            if std::path::Path::new("vishera.pid").exists() {
-                std::fs::remove_file("vishera.pid")?;
+            if get_app_data_file("vishera.pid")?.exists() {
+                std::fs::remove_file(get_app_data_file("vishera.pid")?)?;
                 println!("   🗑️ PID file removed");
             }
         }
@@ -323,13 +223,14 @@ async fn main() -> Result<(), VisheraError> {
 
             if status.running {
                 println!("   ✅ Vishera is active");
-                println!("   🌍 Check your IP: curl ifconfig.me");
+                println!("🌍 Check your IP: curl ifconfig.me");
             } else {
                 println!("   ❌ Vishera is not running");
             }
 
-            if std::path::Path::new("vishera.pid").exists() {
-                if let Ok(pid_content) = std::fs::read_to_string("vishera.pid") {
+            if get_app_data_file("vishera.pid")?.exists() {
+                if let Ok(pid_content) = std::fs::read_to_string(get_app_data_file("vishera.pid")?)
+                {
                     println!("   📁 PID file exists: {}", pid_content.trim());
                 }
             }
@@ -393,12 +294,10 @@ async fn main() -> Result<(), VisheraError> {
                     let version = String::from_utf8_lossy(&output.stdout);
                     println!("✅ Sing-box version: {}", version.trim());
 
-                    // Используем реальную конфигурацию вместо тестовой
                     let test_config = VisheraConfig::create_compatible_test_config();
                     std::fs::write("test_config.json", &test_config)?;
                     println!("✅ Test configuration created");
 
-                    // Добавляем переменные окружения для совместимости с sing-box 1.12.9
                     let check_output = tokio::process::Command::new(&singbox_path)
                         .arg("check")
                         .arg("-c")
@@ -417,7 +316,6 @@ async fn main() -> Result<(), VisheraError> {
                                 let error = String::from_utf8_lossy(&output.stderr);
                                 eprintln!("❌ Configuration check failed: {}", error);
 
-                                // Показываем подробности ошибки
                                 if let Ok(config_content) =
                                     std::fs::read_to_string("test_config.json")
                                 {
@@ -431,7 +329,6 @@ async fn main() -> Result<(), VisheraError> {
                         }
                     }
 
-                    // Удаляем временный файл конфигурации
                     let _ = std::fs::remove_file("test_config.json");
                 }
                 Err(e) => {
@@ -440,27 +337,30 @@ async fn main() -> Result<(), VisheraError> {
             }
         }
 
-        Commands::GenerateCustomRules { processes } => {
-            println!(
-                "📝 Generating custom rule configuration for processes: {:?}",
-                processes
-            );
-            match generate_custom_rule_config(processes) {
-                Ok(_) => println!("✅ Custom rule configuration generated: custom_rule_set.json"),
-                Err(e) => eprintln!("❌ Failed to generate custom rule configuration: {}", e),
-            }
-        }
+        Commands::GenerateAdvancedRules {
+            processes,
+            custom_processes,
+            domains,
+            ip_cidrs,
+        } => {
+            println!("📝 Generating advanced custom rule configuration...");
+            println!("   Predefined processes: {:?}", processes);
+            println!("   Custom processes: {:?}", custom_processes);
+            println!("   Domains: {:?}", domains);
+            println!("   IP CIDRs: {:?}", ip_cidrs);
 
-        Commands::TestDns => {
-            println!("🧪 Testing DNS servers (legacy method)...");
-            match test_dns_servers().await {
-                Ok(results) => {
-                    println!("✅ DNS testing completed");
-                    println!("Best servers: {:?}", results.get_best_servers(5));
-                    println!("Fastest direct: {:?}", results.get_fastest_direct());
-                    println!("Fastest proxy: {:?}", results.get_fastest_proxy());
-                }
-                Err(e) => eprintln!("❌ DNS testing failed: {}", e),
+            let request = CustomRuleRequest {
+                process_names: processes.unwrap_or_default(),
+                custom_process_names: custom_processes.unwrap_or_default(),
+                domains: domains.unwrap_or_default(),
+                ip_cidrs: ip_cidrs.unwrap_or_default(),
+            };
+
+            match generate_custom_rule_config(request) {
+                Ok(_) => println!(
+                    "✅ Advanced custom rule configuration generated: custom_rule_set.json"
+                ),
+                Err(e) => eprintln!("❌ Failed to generate custom rule configuration: {}", e),
             }
         }
 
@@ -538,7 +438,6 @@ async fn main() -> Result<(), VisheraError> {
             }
         }
 
-        // Database commands
         Commands::Db { command } => {
             let db_manager = get_database_manager();
 
@@ -833,7 +732,6 @@ async fn main() -> Result<(), VisheraError> {
             }
         }
 
-        // Authentication commands
         Commands::Auth { command } => {
             let auth_manager = get_auth_manager();
 
@@ -912,7 +810,6 @@ async fn main() -> Result<(), VisheraError> {
 
                 AuthCommands::Logout => {
                     println!("🚪 Logging out...");
-                    // Обрабатываем Result чтобы избежать предупреждения
                     if let Err(e) = auth_manager.logout().await {
                         eprintln!("❌ Logout failed: {}", e);
                     } else {
@@ -970,7 +867,6 @@ async fn main() -> Result<(), VisheraError> {
                         Ok(server_uri) => {
                             println!("✅ Location available, connecting...");
 
-                            // Используем прямой вызов менеджера вместо quick_connect
                             let manager = get_vishera_manager();
                             match VisheraConfig::from_vless_uri(&server_uri).await {
                                 Ok(config) => {
@@ -1021,11 +917,10 @@ async fn main() -> Result<(), VisheraError> {
             println!("🔍 Running diagnostics...");
 
             println!("📊 Backend initialized: {}", is_backend_initialized());
-            println!("📊 Database manager: {}", DATABASE_MANAGER.get().is_some());
-            println!("📊 Auth manager: {}", AUTH_MANAGER.get().is_some());
-            println!("📊 Vishera manager: {}", VISHERA_MANAGER.get().is_some());
+            println!("📊 Database manager: {}", is_database_manager_initialized());
+            println!("📊 Auth manager: {}", is_auth_manager_initialized());
+            println!("📊 Vishera manager: {}", is_vishera_manager_initialized());
 
-            // Проверяем сессии
             let session_manager = SessionManager::new();
             if let Ok(Some(session)) = session_manager.load_session() {
                 println!("✅ CLI session found for user: {}", session.user_key);
@@ -1034,18 +929,15 @@ async fn main() -> Result<(), VisheraError> {
                 println!("❌ No CLI session found");
             }
 
-            // Проверяем статус Vishera
             let status = get_status().await;
             println!("📊 Vishera status: {}", status.running);
             println!("📊 Vishera PID: {:?}", status.pid);
 
-            // Проверяем наличие sing-box
             let manager = create_vishera_manager();
             let singbox_path = manager.singbox_path();
             println!("📊 Sing-box path: {:?}", singbox_path);
             println!("📊 Sing-box exists: {}", singbox_path.exists());
 
-            // Дополнительная диагностика
             println!("📊 Manager state: {}", debug_manager_state().await);
         }
     }

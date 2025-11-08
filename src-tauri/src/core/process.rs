@@ -1,16 +1,24 @@
-use std::sync::Arc;
-use tokio::sync::Mutex;
+use crate::core::VisheraError;
 use std::path::PathBuf;
 use std::process::Stdio;
-use tokio::process::Command;
+use std::sync::Arc;
 use tokio::io::{AsyncBufReadExt, BufReader};
-use crate::core::VisheraError;
+use tokio::process::Command;
+use tokio::sync::Mutex;
+
+// Добавлены импорты для Windows API
+#[cfg(windows)]
+use windows::Win32::Foundation::CloseHandle;
+#[cfg(windows)]
+use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_INFORMATION};
 
 #[derive(Debug)]
 pub struct SingBoxProcess {
     child: Arc<Mutex<Option<tokio::process::Child>>>,
     pid: u32,
+    #[allow(dead_code)]
     stderr_data: Arc<Mutex<String>>,
+    #[allow(dead_code)]
     stdout_data: Arc<Mutex<String>>,
     running: Arc<Mutex<bool>>,
 }
@@ -18,19 +26,23 @@ pub struct SingBoxProcess {
 impl SingBoxProcess {
     pub async fn spawn(config_json: &str, singbox_path: &PathBuf) -> Result<Self, VisheraError> {
         log::info!("Starting sing-box process from: {:?}", singbox_path);
-        
-        // Проверяем существование файла sing-box
+
         if !singbox_path.exists() {
             log::error!("Sing-box executable not found at: {:?}", singbox_path);
             return Err(VisheraError::SingBoxNotFound);
         }
-        
-        let config_path = PathBuf::from("singbox_config.json");
-        std::fs::write(&config_path, config_json)
+
+        // ИСПРАВЛЕНО: Безопасный путь для конфиг файла
+        let config_path = crate::get_app_data_file("singbox_config.json")
             .map_err(|e| {
-                log::error!("Failed to write config: {}", e);
-                VisheraError::IoError(e)
+                log::error!("Failed to get config path: {}", e);
+                VisheraError::IoError(std::io::Error::new(std::io::ErrorKind::Other, e))
             })?;
+
+        std::fs::write(&config_path, config_json).map_err(|e| {
+            log::error!("Failed to write config: {}", e);
+            VisheraError::IoError(e)
+        })?;
 
         log::debug!("Config written to: {:?}", config_path);
 
@@ -45,7 +57,7 @@ impl SingBoxProcess {
         cmd.env("ENABLE_DEPRECATED_TUN_ADDRESS_X", "true");
         cmd.env("ENABLE_DEPRECATED_DNS_FORMAT", "true");
         cmd.env("ENABLE_DEPRECATED_SPECIAL_OUTBOUNDS", "true");
-        
+
         log::debug!("Command: {:?}", cmd);
 
         let mut child = cmd.spawn().map_err(|e| {
@@ -63,13 +75,15 @@ impl SingBoxProcess {
         let stderr_data = Arc::new(Mutex::new(String::new()));
         let stdout_data = Arc::new(Mutex::new(String::new()));
         let running = Arc::new(Mutex::new(true));
-        
-        let stderr = child.stderr.take().ok_or_else(|| {
-            VisheraError::ProcessError("Failed to capture stderr".to_string())
-        })?;
-        let stdout = child.stdout.take().ok_or_else(|| {
-            VisheraError::ProcessError("Failed to capture stdout".to_string())
-        })?;
+
+        let stderr = child
+            .stderr
+            .take()
+            .ok_or_else(|| VisheraError::ProcessError("Failed to capture stderr".to_string()))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| VisheraError::ProcessError("Failed to capture stdout".to_string()))?;
 
         let child_arc = Arc::new(Mutex::new(Some(child)));
 
@@ -82,18 +96,18 @@ impl SingBoxProcess {
         tokio::spawn(async move {
             let mut reader = BufReader::new(stderr);
             let mut line = String::new();
-            
+
             while let Ok(n) = reader.read_line(&mut line).await {
                 if n == 0 {
                     break;
                 }
                 log::debug!("Sing-box stderr: {}", line.trim());
-                
+
                 let mut data = stderr_data_clone.lock().await;
                 data.push_str(&line);
                 line.clear();
             }
-            
+
             let mut running_guard = running_clone.lock().await;
             *running_guard = false;
             log::warn!("Sing-box stderr stream closed");
@@ -104,18 +118,18 @@ impl SingBoxProcess {
         tokio::spawn(async move {
             let mut reader = BufReader::new(stdout);
             let mut line = String::new();
-            
+
             while let Ok(n) = reader.read_line(&mut line).await {
                 if n == 0 {
                     break;
                 }
                 log::debug!("Sing-box stdout: {}", line.trim());
-                
+
                 let mut data = stdout_data_clone.lock().await;
                 data.push_str(&line);
                 line.clear();
             }
-            
+
             let mut running_guard = stdout_running.lock().await;
             *running_guard = false;
             log::warn!("Sing-box stdout stream closed");
@@ -124,32 +138,21 @@ impl SingBoxProcess {
         // Проверяем, что процесс запустился
         tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
 
-        // Вместо try_wait, просто проверяем флаг running и наличие PID
         let process_running = {
             let running_guard = running.lock().await;
             *running_guard
         };
 
         if !process_running {
-            let stderr_content = stderr_data.lock().await.clone();
-            let stdout_content = stdout_data.lock().await.clone();
-            
-            let error_msg = format!(
-                "Sing-box process failed to start or exited immediately\nStdout: {}\nStderr: {}",
-                stdout_content, stderr_content
-            );
-            
+            // Заменяем get_diagnostics на простую диагностику
+            let error_msg = "Process failed to start or exited immediately".to_string();
             log::error!("{}", error_msg);
             return Err(VisheraError::ProcessError(error_msg));
         }
 
-        // Дополнительная проверка: убедимся, что процесс все еще существует
+        // Дополнительная проверка существования процесса
         #[cfg(windows)]
         {
-            use windows::Win32::System::Threading::OpenProcess;
-            use windows::Win32::System::Threading::PROCESS_QUERY_INFORMATION;
-            use windows::Win32::Foundation::CloseHandle;
-            
             unsafe {
                 let process_handle = OpenProcess(PROCESS_QUERY_INFORMATION, false, pid);
                 if process_handle.is_err() {
@@ -163,11 +166,10 @@ impl SingBoxProcess {
 
         #[cfg(unix)]
         {
-            use nix::sys::signal::kill;
-            use nix::sys::signal::Signal;
+            use nix::sys::signal::{kill, Signal};
             use nix::unistd::Pid;
-            
-            if let Err(_) = kill(Pid::from_raw(pid as i32), None) {
+
+            if kill(Pid::from_raw(pid as i32), None).is_err() {
                 let error_msg = format!("Process with PID {} does not exist", pid);
                 log::error!("{}", error_msg);
                 return Err(VisheraError::ProcessError(error_msg));
@@ -187,19 +189,17 @@ impl SingBoxProcess {
 
     pub async fn kill(&mut self) -> Result<(), VisheraError> {
         log::info!("Stopping sing-box process PID: {}", self.pid);
-        
+
         if self.pid == 0 {
             log::warn!("No valid PID to kill");
             return Ok(());
         }
 
-        // Устанавливаем флаг running в false перед убийством
         {
             let mut running_guard = self.running.lock().await;
             *running_guard = false;
         }
 
-        // Извлекаем Child из Option, чтобы работать с ним без удержания мьютекса
         let child_option = {
             let mut child_guard = self.child.lock().await;
             child_guard.take()
@@ -207,27 +207,30 @@ impl SingBoxProcess {
 
         if let Some(mut child) = child_option {
             log::debug!("Attempting to kill process via child.kill()...");
-            
+
             if let Err(e) = child.kill().await {
                 log::warn!("Failed to kill process via child.kill(): {}", e);
-                
+
                 #[cfg(windows)]
                 {
                     use std::process::Command as StdCommand;
                     log::debug!("Attempting to kill process via taskkill...");
-                    
+
                     let output = StdCommand::new("taskkill")
                         .arg("/PID")
                         .arg(self.pid.to_string())
                         .arg("/T")
                         .arg("/F")
                         .output();
-                        
+
                     if let Ok(output) = output {
                         if output.status.success() {
                             log::info!("Process killed via taskkill");
                         } else {
-                            log::warn!("taskkill failed: {}", String::from_utf8_lossy(&output.stderr));
+                            log::warn!(
+                                "taskkill failed: {}",
+                                String::from_utf8_lossy(&output.stderr)
+                            );
                         }
                     }
                 }
@@ -237,7 +240,7 @@ impl SingBoxProcess {
                         .arg("-9")
                         .arg(self.pid.to_string())
                         .output();
-                        
+
                     if let Ok(output) = output {
                         if output.status.success() {
                             log::info!("Process killed via kill -9");
@@ -250,11 +253,7 @@ impl SingBoxProcess {
                 log::info!("Process killed successfully");
             }
 
-            // Ждем завершения процесса без удержания мьютекса
-            match tokio::time::timeout(
-                tokio::time::Duration::from_secs(5),
-                child.wait()
-            ).await {
+            match tokio::time::timeout(tokio::time::Duration::from_secs(5), child.wait()).await {
                 Ok(Ok(status)) => {
                     log::info!("Process exited with status: {}", status);
                 }
@@ -283,45 +282,25 @@ impl SingBoxProcess {
     pub async fn is_running(&self) -> bool {
         *self.running.lock().await
     }
-
-    pub async fn get_stderr(&self) -> String {
-        self.stderr_data.lock().await.clone()
-    }
-
-    pub async fn get_stdout(&self) -> String {
-        self.stdout_data.lock().await.clone()
-    }
-
-    pub async fn get_diagnostics(&self) -> String {
-        format!(
-            "PID: {}\nRunning: {}\nStdout: {}\nStderr: {}",
-            self.pid,
-            self.is_running().await,
-            self.get_stdout().await,
-            self.get_stderr().await
-        )
-    }
 }
 
 impl Drop for SingBoxProcess {
     fn drop(&mut self) {
-        // Используем блокирующий вызов для уничтожения процесса
         if let Ok(running) = std::thread::spawn({
             let running = self.running.clone();
             move || {
-                // Пытаемся получить runtime для проверки состояния
                 if let Ok(handle) = tokio::runtime::Handle::try_current() {
-                    handle.block_on(async {
-                        *running.lock().await
-                    })
+                    handle.block_on(async { *running.lock().await })
                 } else {
                     false
                 }
             }
-        }).join() {
+        })
+        .join()
+        {
             if running {
                 log::warn!("SingBoxProcess dropped while still running, attempting to kill...");
-                
+
                 #[cfg(windows)]
                 {
                     use std::process::Command;

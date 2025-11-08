@@ -1,4 +1,3 @@
-// src/core/dns.rs
 use crate::core::VisheraError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -44,144 +43,19 @@ impl Default for DnsConfig {
             proxy_resolve_mode: "fakeip".to_string(),
             resolver_addresses: vec![
                 // ==================== ГЛОБАЛЬНЫЕ DNS ====================
-                // Cloudflare (США)
                 "udp://1.1.1.1".to_string(),
                 "udp://1.0.0.1".to_string(),
                 "tls://1.1.1.1".to_string(),
                 "tls://1.0.0.1".to_string(),
                 "https://dns.cloudflare.com/dns-query".to_string(),
-                "https://1.1.1.1/dns-query".to_string(),
-                "https://1.0.0.1/dns-query".to_string(),
-                // Google (США)
                 "udp://8.8.8.8".to_string(),
                 "udp://8.8.4.4".to_string(),
                 "tls://8.8.8.8".to_string(),
                 "tls://8.8.4.4".to_string(),
                 "https://dns.google/dns-query".to_string(),
-                "https://8.8.8.8/dns-query".to_string(),
-                "https://8.8.4.4/dns-query".to_string(),
-                // Quad9 (Швейцария/США)
                 "udp://9.9.9.9".to_string(),
-                "udp://149.112.112.112".to_string(),
                 "tls://9.9.9.9".to_string(),
-                "tls://149.112.112.112".to_string(),
                 "https://dns.quad9.net/dns-query".to_string(),
-                "https://dns11.quad9.net/dns-query".to_string(),
-                // OpenDNS (США)
-                "udp://208.67.222.222".to_string(),
-                "udp://208.67.220.220".to_string(),
-                "https://dns.opendns.com/dns-query".to_string(),
-                // ==================== ЕВРОПА ====================
-                // Германия
-                "udp://89.233.43.71".to_string(), // UncensoredDNS
-                "tls://89.233.43.71".to_string(), // UncensoredDNS TLS
-                "https://dns.digitale-gesellschaft.ch/dns-query".to_string(), // Швейцария
-                // Франция
-                "udp://80.67.169.40".to_string(), // FDN
-                "udp://80.67.169.12".to_string(), // FDN
-                "https://dns.freedns.controld.com/p2".to_string(), // Франция
-                // Великобритания
-                "udp://94.130.110.185".to_string(), // OpenNIC
-                "tls://94.130.110.185".to_string(), // OpenNIC TLS
-                // Нидерланды
-                "udp://185.121.177.177".to_string(), // OpenNIC
-                "udp://169.239.202.202".to_string(), // OpenNIC
-                "tls://185.121.177.177".to_string(), // OpenNIC TLS
-                // Швеция
-                "udp://91.239.100.100".to_string(), // censurfridns
-                "tls://91.239.100.100".to_string(), // censurfridns TLS
-                // Дания
-                "udp://94.247.43.254".to_string(), // OpenNIC
-                "tls://94.247.43.254".to_string(), // OpenNIC TLS
-                // ==================== СНГ ====================
-                // Россия - Яндекс DNS
-                "udp://77.88.8.8".to_string(),  // Базовый
-                "udp://77.88.8.1".to_string(),  // Базовый
-                "udp://77.88.8.88".to_string(), // Безопасный
-                "udp://77.88.8.2".to_string(),  // Безопасный
-                "udp://77.88.8.7".to_string(),  // Семейный
-                "udp://77.88.8.3".to_string(),  // Семейный
-                "tls://77.88.8.8".to_string(),  // TLS
-                "tls://77.88.8.1".to_string(),  // TLS
-                "https://dns.yandex.ru/dns-query".to_string(), // DoH
-                "https://dns.yandex.net/dns-query".to_string(), // DoH
-                // Россия - Mail.ru
-                "udp://95.85.95.85".to_string(),
-                "udp://95.85.96.96".to_string(),
-                "tls://95.85.95.85".to_string(),
-                "https://dns.mail.ru/dns-query".to_string(),
-                // Россия - Ростелеком
-                "udp://212.48.85.66".to_string(),
-                "udp://212.48.85.67".to_string(),
-                // Россия - Beeline
-                "udp://217.148.72.66".to_string(),
-                "udp://217.148.72.67".to_string(),
-                // Россия - MTS
-                "udp://217.66.152.66".to_string(),
-                "udp://217.66.152.67".to_string(),
-                // Россия - Megafon
-                "udp://95.172.128.66".to_string(),
-                "udp://95.172.128.67".to_string(),
-                // Казахстан - KazTelecom
-                "udp://81.26.176.66".to_string(),
-                "udp://81.26.177.66".to_string(),
-                // Казахстан - Beeline KZ
-                "udp://217.18.25.254".to_string(),
-                "udp://217.18.25.255".to_string(),
-                // Узбекистан - Uzmobile
-                "udp://195.158.12.12".to_string(),
-                "udp://195.158.24.24".to_string(),
-                // Украина - Kyivstar
-                "udp://195.47.253.2".to_string(),
-                "udp://195.47.253.3".to_string(),
-                // Украина - Ukrtelecom
-                "udp://195.78.82.6".to_string(),
-                "udp://195.78.82.7".to_string(),
-                // Беларусь - ByFly
-                "udp://178.172.160.8".to_string(),
-                "udp://178.172.160.9".to_string(),
-                // ==================== АЗИЯ ====================
-                // Китай - AliDNS
-                "udp://223.5.5.5".to_string(),
-                "udp://223.6.6.6".to_string(),
-                "tls://223.5.5.5".to_string(),
-                "tls://223.6.6.6".to_string(),
-                "https://dns.alidns.com/dns-query".to_string(),
-                // Китай - DNSPod
-                "udp://119.29.29.29".to_string(),
-                "udp://182.254.116.116".to_string(),
-                "https://doh.pub/dns-query".to_string(),
-                // Китай - 114DNS
-                "udp://114.114.114.114".to_string(),
-                "udp://114.114.115.115".to_string(),
-                // Китай - Baidu
-                "udp://180.76.76.76".to_string(),
-                // Сингапур
-                "udp://101.226.4.6".to_string(),
-                // ==================== СПЕЦИАЛИЗИРОВАННЫЕ ====================
-                // LibreDNS (Германия) - приватность
-                "udp://116.202.176.26".to_string(),
-                "tls://116.202.176.26".to_string(),
-                "https://doh.libredns.gr/dns-query".to_string(),
-                "https://doh.libredns.gr/ads".to_string(),
-                // AdGuard DNS (разные регионы)
-                "udp://94.140.14.14".to_string(), // Стандартный
-                "udp://94.140.15.15".to_string(), // Стандартный
-                "tls://94.140.14.14".to_string(), // TLS
-                "tls://94.140.15.15".to_string(), // TLS
-                "https://dns.adguard-dns.com/dns-query".to_string(), // DoH
-                // NextDNS (глобальная сеть)
-                "https://dns.nextdns.io/dns-query".to_string(),
-                // CleanBrowsing (безопасность)
-                "udp://185.228.168.9".to_string(), // Безопасный
-                "udp://185.228.169.9".to_string(), // Безопасный
-                "https://doh.cleanbrowsing.org/doh/security-filter/".to_string(),
-                // Mullvad DNS (Швеция) - приватность
-                "udp://194.242.2.2".to_string(),
-                "udp://194.242.2.3".to_string(),
-                "tls://194.242.2.2".to_string(),
-                "tls://194.242.2.3".to_string(),
-                "https://doh.mullvad.net/dns-query".to_string(),
             ],
             outbound_addresses: vec![],
             direct_addresses: vec![],
@@ -216,7 +90,6 @@ struct CacheEntry {
     ttl: Duration,
 }
 
-// Новые структуры для DNS-кеширования
 #[derive(Debug, Clone)]
 pub struct DnsRecord {
     pub ips: Vec<IpAddr>,
@@ -371,7 +244,9 @@ pub struct CacheInfo {
 
 impl DnsTester {
     pub fn new() -> Self {
-        let cache_file = PathBuf::from("dns_scan_cache.json");
+        // ИСПРАВЛЕНО: Используем безопасный путь для кэша DNS
+        let cache_file = crate::get_app_data_file("dns_scan_cache.json")
+            .unwrap_or_else(|_| PathBuf::from("dns_scan_cache.json"));
         Self {
             config: DnsConfig::default(),
             cache: Arc::new(Mutex::new(DnsCache::new(100, Duration::from_secs(300)))),
@@ -384,7 +259,9 @@ impl DnsTester {
     }
 
     pub fn with_config(config: DnsConfig) -> Self {
-        let cache_file = PathBuf::from("dns_scan_cache.json");
+        // ИСПРАВЛЕНО: Используем безопасный путь для кэша DNS
+        let cache_file = crate::get_app_data_file("dns_scan_cache.json")
+            .unwrap_or_else(|_| PathBuf::from("dns_scan_cache.json"));
         Self {
             config,
             cache: Arc::new(Mutex::new(DnsCache::new(100, Duration::from_secs(300)))),
@@ -397,7 +274,6 @@ impl DnsTester {
     }
 
     pub async fn auto_configure_dns(&self) -> Result<DnsScanResult, VisheraError> {
-        // Сначала пытаемся загрузить из кеша
         if let Some(cached_result) = self.load_cached_scan().await? {
             if cached_result.is_cache_valid() {
                 log::info!(
@@ -420,7 +296,6 @@ impl DnsTester {
         let scan_results = self.scan_all_dns_servers_parallel().await?;
         let optimized_config = self.analyze_and_select_servers(&scan_results).await?;
 
-        // Сохраняем в кеш
         self.save_scan_to_cache(&optimized_config).await?;
 
         log::info!("✅ DNS auto-configuration completed successfully");
@@ -450,7 +325,6 @@ impl DnsTester {
     }
 
     async fn save_scan_to_cache(&self, scan_result: &DnsScanResult) -> Result<(), VisheraError> {
-        // Создаем копию с обновленным временем кеширования
         let mut cached_result = scan_result.clone();
         cached_result.cache_until = chrono::Utc::now() + chrono::Duration::hours(1);
 
@@ -616,8 +490,6 @@ impl DnsTester {
             "udp://1.0.0.1".to_string(),
             "udp://8.8.8.8".to_string(),
             "udp://8.8.4.4".to_string(),
-            "tls://9.9.9.9".to_string(),
-            "https://dns.quad9.net/dns-query".to_string(),
         ];
 
         let mut final_secure = best_secure.clone();
@@ -730,7 +602,6 @@ impl DnsTester {
         }
     }
 
-    // Новые методы для DNS-кеширования
     pub async fn resolve_domain_with_cache(
         &self,
         domain: &str,
@@ -747,7 +618,6 @@ impl DnsTester {
 
         log::debug!("🔍 Resolving domain: {}", domain);
 
-        // Исправление: TokioAsyncResolver::tokio возвращает Resolver напрямую, не Result
         let resolver =
             TokioAsyncResolver::tokio(ResolverConfig::default(), ResolverOpts::default());
 
@@ -830,67 +700,8 @@ impl DnsTester {
 
         removed
     }
-
-    // Старые методы для обратной совместимости
-    pub async fn test_dns_servers(&self) -> Result<DnsTestResults, VisheraError> {
-        log::info!("Testing DNS servers (legacy method)...");
-        let scan_result = self.auto_configure_dns().await?;
-
-        let mut results = DnsTestResults::new();
-
-        for server in &scan_result.best_overall {
-            if let Ok(response_time) = test_single_dns_with_timeout(server).await {
-                results.add_server(server.clone(), response_time);
-            }
-        }
-
-        results.analyze_results();
-        Ok(results)
-    }
-
-    pub fn get_optimized_dns_config(&self, results: &DnsTestResults) -> serde_json::Value {
-        let scan_result = DnsScanResult {
-            best_overall: results.get_best_servers(8),
-            best_secure: results
-                .get_fastest_proxy()
-                .into_iter()
-                .chain(vec![
-                    "tls://1.1.1.1".to_string(),
-                    "https://dns.cloudflare.com/dns-query".to_string(),
-                    "tls://8.8.8.8".to_string(),
-                    "tls://1.0.0.1".to_string(),
-                    "https://dns.google/dns-query".to_string(),
-                    "tls://9.9.9.9".to_string(),
-                ])
-                .take(6)
-                .collect(),
-            best_udp: results
-                .get_fastest_direct()
-                .into_iter()
-                .chain(vec![
-                    "udp://223.5.5.5".to_string(),
-                    "udp://223.6.6.6".to_string(),
-                    "udp://1.1.1.1".to_string(),
-                    "udp://1.0.0.1".to_string(),
-                    "udp://8.8.8.8".to_string(),
-                    "udp://8.8.4.4".to_string(),
-                    "tls://dns.quad9.net".to_string(),
-                    "https://doh.pub/dns-query".to_string(),
-                ])
-                .take(6)
-                .collect(),
-            total_servers_scanned: 0,
-            successful_servers: 0,
-            average_response_time: Duration::from_secs(0),
-            scan_timestamp: chrono::Utc::now(),
-            cache_until: chrono::Utc::now() + chrono::Duration::hours(1),
-        };
-
-        self.generate_singbox_dns_config(&scan_result)
-    }
 }
 
-// Вспомогательная функция для тестирования DNS с таймаутом
 async fn test_single_dns_with_timeout(dns_server: &str) -> Result<Duration, VisheraError> {
     let start = std::time::Instant::now();
 
@@ -1052,95 +863,4 @@ pub struct CacheStats {
 pub struct ResolutionCacheStats {
     pub total_entries: usize,
     pub max_entries: usize,
-}
-
-// Старая структура для обратной совместимости
-#[derive(Debug, Clone, Serialize)]
-pub struct DnsTestResults {
-    servers: HashMap<String, String>,
-    best_servers: Vec<String>,
-    fastest_direct: Vec<String>,
-    fastest_proxy: Vec<String>,
-}
-
-impl DnsTestResults {
-    pub fn new() -> Self {
-        Self {
-            servers: HashMap::new(),
-            best_servers: Vec::new(),
-            fastest_direct: Vec::new(),
-            fastest_proxy: Vec::new(),
-        }
-    }
-
-    pub fn add_server(&mut self, server: String, response_time: Duration) {
-        let ms = response_time.as_secs_f64() * 1000.0;
-        let formatted_ms = format!("{:.2} ms", ms);
-        self.servers.insert(server, formatted_ms);
-    }
-
-    pub fn analyze_results(&mut self) {
-        let mut servers_with_times: Vec<(String, f64)> = self
-            .servers
-            .iter()
-            .filter_map(|(server, time_str)| {
-                time_str
-                    .strip_suffix(" ms")
-                    .and_then(|s| s.parse::<f64>().ok())
-                    .map(|time| (server.clone(), time))
-            })
-            .collect();
-
-        servers_with_times
-            .sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
-
-        self.best_servers = servers_with_times.iter().map(|(s, _)| s.clone()).collect();
-
-        self.fastest_direct = servers_with_times
-            .iter()
-            .map(|(s, _)| s.clone())
-            .take(6)
-            .collect();
-
-        self.fastest_proxy = servers_with_times
-            .iter()
-            .filter(|(s, _)| s.starts_with("tls://") || s.starts_with("https://"))
-            .map(|(s, _)| s.clone())
-            .take(6)
-            .collect();
-
-        if self.fastest_direct.is_empty() {
-            self.fastest_direct = vec![
-                "udp://223.5.5.5".to_string(),
-                "udp://223.6.6.6".to_string(),
-                "udp://1.1.1.1".to_string(),
-                "udp://1.0.0.1".to_string(),
-                "udp://8.8.8.8".to_string(),
-                "udp://8.8.4.4".to_string(),
-            ];
-        }
-
-        if self.fastest_proxy.is_empty() {
-            self.fastest_proxy = vec![
-                "tls://1.1.1.1".to_string(),
-                "https://dns.cloudflare.com/dns-query".to_string(),
-                "tls://8.8.8.8".to_string(),
-                "tls://1.0.0.1".to_string(),
-                "https://dns.google/dns-query".to_string(),
-                "tls://9.9.9.9".to_string(),
-            ];
-        }
-    }
-
-    pub fn get_best_servers(&self, count: usize) -> Vec<String> {
-        self.best_servers.iter().take(count).cloned().collect()
-    }
-
-    pub fn get_fastest_direct(&self) -> Vec<String> {
-        self.fastest_direct.clone()
-    }
-
-    pub fn get_fastest_proxy(&self) -> Vec<String> {
-        self.fastest_proxy.clone()
-    }
 }

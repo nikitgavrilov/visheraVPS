@@ -1,9 +1,11 @@
+// Navigation.tsx
 import React from "react"
 import styles from "./Navigation.module.scss"
 import Arrow from "../../../icons/arrows/Arrow"
 import DoneArrow from "../../../icons/arrows/DoneArrow"
 import { useNavigate } from "react-router-dom"
 import { useTranslation } from "react-i18next"
+import LoadingSpinner from "../LoadingSpinner/LoadingSpinner"
 
 interface NavigationProps {
   title: string
@@ -13,6 +15,7 @@ interface NavigationProps {
 
 const Navigation: React.FC<NavigationProps> = ({ title, onDone, disabled = false }) => {
   const navigate = useNavigate()
+
   const goBack = () => {
     navigate(-1)
   }
@@ -41,7 +44,14 @@ const Navigation: React.FC<NavigationProps> = ({ title, onDone, disabled = false
         className={`${styles.done} ${disabled ? styles.disabled : ""}`}
         onClick={handleDoneClick}
       >
-        <DoneArrow />
+        {disabled ? (
+          <LoadingSpinner
+            width={20}
+            height={20}
+          />
+        ) : (
+          <DoneArrow />
+        )}
       </div>
     </nav>
   )

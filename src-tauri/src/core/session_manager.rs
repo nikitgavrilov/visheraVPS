@@ -1,4 +1,3 @@
-// src-backend/src/core/session_manager.rs
 use crate::core::VisheraError;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -19,7 +18,9 @@ pub struct SessionManager {
 impl SessionManager {
     pub fn new() -> Self {
         Self {
-            session_file: PathBuf::from("cli_session.json"),
+            // ИСПРАВЛЕНО: Безопасный путь для CLI сессии
+            session_file: crate::get_app_data_file("cli_session.json")
+                .unwrap_or_else(|_| PathBuf::from("cli_session.json")),
         }
     }
 
@@ -73,9 +74,5 @@ impl SessionManager {
             log::debug!("ℹ️ No session file to clear");
         }
         Ok(())
-    }
-
-    pub fn get_last_user_key(&self) -> Option<String> {
-        self.load_session().ok().flatten().map(|s| s.user_key)
     }
 }

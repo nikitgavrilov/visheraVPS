@@ -1,3 +1,4 @@
+// components/UI/Dropdown/Dropdown.tsx
 import React, { useState } from "react"
 import styles from "./Dropdown.module.scss"
 import DropdownHeader from "./DropdownHeader/DropdownHeader"
@@ -11,6 +12,7 @@ interface DropdownProps {
   content: ISelectableItem[]
   selectedItem: ISelectableItem
   onSelect: (item: ISelectableItem) => void
+  disabled?: boolean
 }
 
 const Dropdown = ({
@@ -20,27 +22,31 @@ const Dropdown = ({
   content,
   selectedItem,
   onSelect,
+  disabled = false,
 }: DropdownProps) => {
   const [isDropdownActive, setIsDropdownActive] = useState(false)
 
   return (
-    <div className={styles.dropdown}>
+    <div className={`${styles.dropdown} ${disabled ? styles.disabled : ""}`}>
       <DropdownHeader
         title={title}
         icon={icon}
         isIconLeft={isIconLeft}
         isDropdownActive={isDropdownActive}
         setIsDropdownActive={setIsDropdownActive}
+        disabled={disabled}
       />
-      <DropdownContent
-        content={content}
-        isDropdownActive={isDropdownActive}
-        selectedItem={selectedItem}
-        onSelect={item => {
-          onSelect(item)
-          setIsDropdownActive(false)
-        }}
-      />
+      {!disabled && (
+        <DropdownContent
+          content={content}
+          isDropdownActive={isDropdownActive}
+          selectedItem={selectedItem}
+          onSelect={item => {
+            onSelect(item)
+            setIsDropdownActive(false)
+          }}
+        />
+      )}
     </div>
   )
 }

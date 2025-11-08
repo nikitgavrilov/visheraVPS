@@ -1,13 +1,12 @@
-// src/core/vishera.rs
+use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
-use serde::Serialize;
 
-use crate::core::VisheraError;
-use crate::core::VisheraConfig;
 use crate::core::RoutingMode;
 use crate::core::SingBoxProcess;
+use crate::core::VisheraConfig;
+use crate::core::VisheraError;
 use crate::core::TUN_INTERFACE;
 
 #[derive(Debug, Clone, Serialize)]
@@ -37,9 +36,13 @@ impl VisheraManager {
         &self.singbox_path
     }
 
-    pub async fn start(&self, mut config: VisheraConfig, mode: RoutingMode) -> Result<VisheraStatus, VisheraError> {
+    pub async fn start(
+        &self,
+        mut config: VisheraConfig,
+        mode: RoutingMode,
+    ) -> Result<VisheraStatus, VisheraError> {
         let mut guard = self.process.lock().await;
-        
+
         // Проверяем, не запущен ли уже процесс
         if let Some(process) = guard.as_ref() {
             if process.is_running().await {
@@ -57,20 +60,21 @@ impl VisheraManager {
 
         log::info!("Starting Vishera with routing mode: {:?}", mode);
         config.set_routing_mode(mode);
-        
+
         let config_json = config.to_singbox_config().await?;
-        
-        std::fs::write("debug_config.json", &config_json)?;
+
+        // ИСПРАВЛЕНО: Безопасный путь для debug конфига
+        std::fs::write(crate::get_app_data_file("debug_config.json")?, &config_json)?;
         log::info!("Configuration saved to debug_config.json");
-        
+
         log::debug!("Spawning sing-box process from: {:?}", self.singbox_path);
-        
+
         // Проверяем существование файла sing-box
         if !self.singbox_path.exists() {
             log::error!("Sing-box executable not found at: {:?}", self.singbox_path);
             return Err(VisheraError::SingBoxNotFound);
         }
-        
+
         let process = match SingBoxProcess::spawn(&config_json, &self.singbox_path).await {
             Ok(process) => process,
             Err(e) => {
@@ -86,9 +90,10 @@ impl VisheraManager {
 
         // Проверяем, запустился ли процесс
         if !process.is_running().await {
-            let diagnostics = process.get_diagnostics().await;
-            log::error!("Process failed to start. Diagnostics: {}", diagnostics);
-            return Err(VisheraError::ProcessError(format!("Process failed to start: {}", diagnostics)));
+            // Заменяем get_diagnostics на простую диагностику
+            let error_msg = "Process failed to start or exited immediately".to_string();
+            log::error!("{}", error_msg);
+            return Err(VisheraError::ProcessError(error_msg));
         }
 
         *guard = Some(process);
@@ -106,16 +111,18 @@ impl VisheraManager {
 
     pub async fn stop(&self) -> Result<VisheraStatus, VisheraError> {
         let mut guard = self.process.lock().await;
-        
+
         match guard.take() {
             Some(mut process) => {
                 log::info!("Stopping sing-box process...");
                 process.kill().await?;
-                
-                if std::path::Path::new("vishera.pid").exists() {
-                    let _ = std::fs::remove_file("vishera.pid");
+
+                // ИСПРАВЛЕНО: Безопасный путь для PID файла
+                let pid_path = crate::get_app_data_file("vishera.pid")?;
+                if pid_path.exists() {
+                    let _ = std::fs::remove_file(pid_path);
                 }
-                
+
                 Ok(VisheraStatus {
                     running: false,
                     pid: None,
@@ -133,33 +140,30 @@ impl VisheraManager {
 
     pub async fn status(&self) -> VisheraStatus {
         let guard = self.process.lock().await;
-        
+
         match guard.as_ref() {
             Some(process) => {
                 let running = process.is_running().await;
-                let diagnostics = if !running {
-                    Some(process.get_diagnostics().await)
-                } else {
-                    None
-                };
-                
+
                 VisheraStatus {
                     running,
                     pid: process.id(),
                     connected: running,
-                    interface: if running { Some(TUN_INTERFACE.to_string()) } else { None },
-                    diagnostics,
+                    interface: if running {
+                        Some(TUN_INTERFACE.to_string())
+                    } else {
+                        None
+                    },
+                    diagnostics: None,
                 }
             }
-            None => {
-                VisheraStatus {
-                    running: false,
-                    pid: None,
-                    connected: false,
-                    interface: None,
-                    diagnostics: Some("No process managed".to_string()),
-                }
-            }
+            None => VisheraStatus {
+                running: false,
+                pid: None,
+                connected: false,
+                interface: None,
+                diagnostics: Some("No process managed".to_string()),
+            },
         }
     }
 }

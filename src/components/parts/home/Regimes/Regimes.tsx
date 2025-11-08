@@ -1,13 +1,15 @@
+// Regimes.tsx
 import React, { useState, useRef, useEffect } from "react"
 import styles from "./Regimes.module.scss"
 import useLocalStorageState from "../../../../hooks/useLocalStorage"
 import { useTranslation } from "react-i18next"
+import { useAuth } from "../../../../hooks/tauri/useAuth" // Импортируем хук авторизации
 
 type Regime = "rules" | "global"
 
 const Regimes: React.FC = () => {
   const [currentRegime, setCurrentRegime] = useLocalStorageState<Regime>("currentRegime", "global")
-
+  const { isAuthenticated } = useAuth() // Получаем статус авторизации
   const { t } = useTranslation()
 
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -16,10 +18,14 @@ const Regimes: React.FC = () => {
   const [backgroundPosition, setBackgroundPosition] = useState({ left: 0, width: 0, height: 0 })
 
   const handleRegimeChange = (regime: Regime) => {
+    if (!isAuthenticated) return // Если не авторизован, ничего не делаем
     setCurrentRegime(regime)
   }
 
   useEffect(() => {
+    // Если не авторизован, не обновляем позицию фона
+    if (!isAuthenticated) return
+
     const updateBackgroundPosition = () => {
       if (!bodyRef.current) return
 
@@ -48,23 +54,25 @@ const Regimes: React.FC = () => {
       clearTimeout(timer)
       window.removeEventListener("resize", updateBackgroundPosition)
     }
-  }, [currentRegime])
+  }, [currentRegime, isAuthenticated]) // Добавляем isAuthenticated в зависимости
 
   return (
-    <div className={styles.regimes}>
+    <div className={`${styles.regimes} ${!isAuthenticated ? styles.disabled : ""}`}>
       <div
         className={styles.body}
         ref={bodyRef}
       >
-        <div
-          className={styles.background}
-          style={{
-            left: `${backgroundPosition.left}px`,
-            width: `${backgroundPosition.width}px`,
-            height: `${backgroundPosition.height}px`,
-            transition: "left 0.3s ease, width 0.3s ease, height 0.3s ease",
-          }}
-        />
+        {isAuthenticated && ( // Показываем фон только если авторизован
+          <div
+            className={styles.background}
+            style={{
+              left: `${backgroundPosition.left}px`,
+              width: `${backgroundPosition.width}px`,
+              height: `${backgroundPosition.height}px`,
+              transition: "left 0.3s ease, width 0.3s ease, height 0.3s ease",
+            }}
+          />
+        )}
 
         <p
           ref={rulesRef}
