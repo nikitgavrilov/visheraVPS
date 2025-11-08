@@ -3,8 +3,6 @@
 
 # Tauri
 WixTools
-resources/sing-box*
-resources/*.exe
 
 # Config files
 *.json
