@@ -1,8 +1,13 @@
 // hooks/tauri/useCustomRule.ts
 import { useState, useCallback } from "react"
 import { generateAdvancedRuleConfig } from "../../config/tauri.commands.config"
-import { CUSTOM_RULE_STORAGE_KEYS, parseNewLineSeparated } from "../../config/rule.settings.config"
+import {
+  CUSTOM_RULE_STORAGE_KEYS,
+  parseNewLineSeparated,
+  DEFAULT_PROCESSES,
+} from "../../config/rule.settings.config"
 import { IRule } from "../../types/IRule"
+import { IToggleItem } from "../../types/IToggleItem"
 
 export const useCustomRule = () => {
   const [generating, setGenerating] = useState(false)
@@ -53,10 +58,14 @@ export const useCustomRule = () => {
 
       console.log("🔄 Generating custom rule configuration...", customRuleData)
 
-      // Получаем включенные процессы по их ID
+      // Получаем включенные процессы по их ID и извлекаем ruleName
       const enabledProcessNames = customRuleData.processesState
         .filter(p => p.isEnabled)
-        .map(p => p.id.toString())
+        .map(p => {
+          const process = DEFAULT_PROCESSES.find(dp => dp.id === p.id)
+          return process?.ruleName || ""
+        })
+        .filter(ruleName => ruleName.length > 0)
 
       // Парсим кастомные поля с использованием новой функции (новые строки вместо запятых)
       const customProcessNames = parseNewLineSeparated(customRuleData.data.processName)

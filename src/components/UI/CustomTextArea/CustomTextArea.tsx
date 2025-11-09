@@ -45,9 +45,6 @@ const CustomTextArea: React.FC<CustomTextAreaProps> = ({
         rows={rows}
       />
       {error && <span className={styles.errorMessage}>{error}</span>}
-
-      {/* Подсказка для пользователя */}
-      <div className={styles.hint}>💡 Используйте SHIFT + ENTER для новой строки</div>
     </div>
   )
 }

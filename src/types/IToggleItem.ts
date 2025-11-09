@@ -5,4 +5,5 @@ export interface IToggleItem {
   title: string
   icon: React.ReactNode
   isEnabled: boolean
+  ruleName: string
 }

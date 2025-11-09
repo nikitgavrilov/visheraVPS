@@ -42,13 +42,21 @@ const RuleSettings: React.FC = () => {
         const processesState: { id: string | number; isEnabled: boolean }[] =
           JSON.parse(savedProcesses)
         const savedMap = new Map(processesState.map(p => [p.id, p.isEnabled]))
+
+        // Создаем процессы с состоянием и ruleName
         const processesWithState = DEFAULT_PROCESSES.map(item => ({
           ...item,
           isEnabled: savedMap.has(item.id) ? savedMap.get(item.id)! : false,
         }))
         setTempProcesses(processesWithState)
       } else {
-        setTempProcesses(DEFAULT_PROCESSES.map(item => ({ ...item, isEnabled: false })))
+        // Инициализируем процессы с ruleName
+        setTempProcesses(
+          DEFAULT_PROCESSES.map(item => ({
+            ...item,
+            isEnabled: false,
+          }))
+        )
       }
       const savedActive = localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.ACTIVE)
       setTempIsRuleConfigurationActive(savedActive === "true")
@@ -72,7 +80,11 @@ const RuleSettings: React.FC = () => {
       const allData = {
         ruleConfiguration: {
           isActive: tempIsRuleConfigurationActive,
-          activeProcesses: activeProcesses,
+          activeProcesses: activeProcesses.map(p => ({
+            id: p.id,
+            title: p.title,
+            ruleName: p.ruleName,
+          })),
         },
         ruleData: tempData,
         timestamp: new Date().toISOString(),
