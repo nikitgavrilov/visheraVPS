@@ -1,12 +1,12 @@
-// CustomRule.tsx
+// components/parts/rule-settings/CustomRule/CustomRule.tsx
 import React, { ChangeEvent, FormEvent } from "react"
 import styles from "./CustomRule.module.scss"
 import ToggleSwitcher from "../../../UI/ToggleSwitcher/ToggleSwitcher"
 import { IRule } from "../../../../types/IRule"
-import CustomInput from "../../../UI/CustomInput/CustomInput"
 import ToggleDropdown from "../../../UI/ToggleDropdown/ToggleDropdown"
 import { IToggleItem } from "../../../../types/IToggleItem"
 import { useTranslation } from "react-i18next"
+import CustomTextArea from "../../../UI/CustomTextArea/CustomTextArea"
 
 interface CustomRuleProps {
   data: IRule
@@ -37,7 +37,8 @@ const CustomRule: React.FC<CustomRuleProps> = ({
     console.log("Rule configuration active:", isRuleConfigurationActive)
   }
 
-  const handleInputChange = (field: keyof IRule) => (e: ChangeEvent<HTMLInputElement>) => {
+  // Обновляем обработчик для textarea
+  const handleTextAreaChange = (field: keyof IRule) => (e: ChangeEvent<HTMLTextAreaElement>) => {
     onDataChange({ ...data, [field]: e.target.value })
   }
 
@@ -71,29 +72,26 @@ const CustomRule: React.FC<CustomRuleProps> = ({
         />
       </div>
       <div className={styles.field}>
-        <CustomInput
-          type="text"
-          placeholder="Process Name Custom"
+        <CustomTextArea
+          placeholder="Process Name Custom (каждое значение с новой строки)"
           value={data.processName}
-          onChange={handleInputChange("processName")}
+          onChange={handleTextAreaChange("processName")}
           disabled={!isRuleConfigurationActive}
         />
       </div>
       <div className={styles.field}>
-        <CustomInput
-          type="text"
-          placeholder="Domain Name"
+        <CustomTextArea
+          placeholder="Domain Name (каждое значение с новой строки)"
           value={data.domainName}
-          onChange={handleInputChange("domainName")}
+          onChange={handleTextAreaChange("domainName")}
           disabled={!isRuleConfigurationActive}
         />
       </div>
       <div className={styles.field}>
-        <CustomInput
-          type="text"
-          placeholder="IP Cidr"
+        <CustomTextArea
+          placeholder="IP Cidr (каждое значение с новой строки)"
           value={data.IPCidr}
-          onChange={handleInputChange("IPCidr")}
+          onChange={handleTextAreaChange("IPCidr")}
           disabled={!isRuleConfigurationActive}
         />
       </div>

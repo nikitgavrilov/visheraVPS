@@ -148,30 +148,6 @@ const Home: React.FC = () => {
         currentRegime={currentRegime}
         onRegimeChange={handleRegimeChange}
       />
-
-      {/* Отображение ошибок */}
-      {validationError && (
-        <div className={styles.validationError}>Configuration error: {validationError}</div>
-      )}
-
-      {connectionError && (
-        <div className={styles.connectionError}>Connection error: {connectionError}</div>
-      )}
-
-      {/* Индикатор custom режима */}
-      {currentRegime === "rule" && isCustomModeActive() && (
-        <div className={styles.customModeIndicator}>🛠️ Custom Rule Mode Active</div>
-      )}
-
-      {/* Диагностическая информация */}
-      <div className={styles.debugInfo}>
-        <div>Selected Server: {selectedServer?.title || "None"}</div>
-        <div>Current Regime: {currentRegime}</div>
-        <div>Actual Mode: {getActualMode()}</div>
-        <div>Custom Mode Active: {isCustomModeActive() ? "Yes" : "No"}</div>
-        <div>Connection Status: {status?.connected ? "Connected" : "Disconnected"}</div>
-        {generatingCustomRule && <div>🔄 Generating Custom Rules...</div>}
-      </div>
     </main>
   )
 }

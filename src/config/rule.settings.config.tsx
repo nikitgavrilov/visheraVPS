@@ -26,7 +26,16 @@ export const CUSTOM_RULE_STORAGE_KEYS = {
   DATA: "custom-rule-data",
 }
 
-// Функция для парсинга строк с разделителями
+// Функция для парсинга строк с разделителями - новая строка
+export const parseNewLineSeparated = (input: string): string[] => {
+  if (!input.trim()) return []
+  return input
+    .split("\n")
+    .map(item => item.trim())
+    .filter(item => item.length > 0)
+}
+
+// Функция для парсинга строк с разделителями - запятая (для обратной совместимости)
 export const parseCommaSeparated = (input: string): string[] => {
   if (!input.trim()) return []
   return input

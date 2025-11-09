@@ -1,7 +1,7 @@
 // hooks/tauri/useCustomRule.ts
 import { useState, useCallback } from "react"
 import { generateAdvancedRuleConfig } from "../../config/tauri.commands.config"
-import { CUSTOM_RULE_STORAGE_KEYS, parseCommaSeparated } from "../../config/rule.settings.config"
+import { CUSTOM_RULE_STORAGE_KEYS, parseNewLineSeparated } from "../../config/rule.settings.config"
 import { IRule } from "../../types/IRule"
 
 export const useCustomRule = () => {
@@ -58,10 +58,10 @@ export const useCustomRule = () => {
         .filter(p => p.isEnabled)
         .map(p => p.id.toString())
 
-      // Парсим кастомные поля
-      const customProcessNames = parseCommaSeparated(customRuleData.data.processName)
-      const domains = parseCommaSeparated(customRuleData.data.domainName)
-      const ipCidrs = parseCommaSeparated(customRuleData.data.IPCidr)
+      // Парсим кастомные поля с использованием новой функции (новые строки вместо запятых)
+      const customProcessNames = parseNewLineSeparated(customRuleData.data.processName)
+      const domains = parseNewLineSeparated(customRuleData.data.domainName)
+      const ipCidrs = parseNewLineSeparated(customRuleData.data.IPCidr)
 
       console.log("📦 Custom rule data:", {
         enabledProcessNames,

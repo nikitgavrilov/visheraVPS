@@ -1,3 +1,4 @@
+// pages/rule-settings/RuleSettings.tsx
 import React, { useState, useEffect } from "react"
 import Navigation from "../../components/UI/Navigation/Navigation"
 import CustomRule from "../../components/parts/rule-settings/CustomRule/CustomRule"
@@ -10,6 +11,7 @@ import { IRule } from "../../types/IRule"
 import { IToggleItem } from "../../types/IToggleItem"
 import { useNavigate } from "react-router-dom"
 import { useTranslation } from "react-i18next"
+import { migrateCommaToNewLine } from "../../utils/formatHelpers"
 
 const RuleSettings: React.FC = () => {
   const [tempData, setTempData] = useState<IRule>(DEFAULT_RULE_DATA)
@@ -22,7 +24,17 @@ const RuleSettings: React.FC = () => {
     try {
       const savedData = localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.DATA)
       if (savedData) {
-        setTempData(JSON.parse(savedData))
+        const parsedData = JSON.parse(savedData)
+
+        // Мигрируем старые данные с запятыми на новые строки
+        const migratedData = {
+          ...parsedData,
+          processName: migrateCommaToNewLine(parsedData.processName || ""),
+          domainName: migrateCommaToNewLine(parsedData.domainName || ""),
+          IPCidr: migrateCommaToNewLine(parsedData.IPCidr || ""),
+        }
+
+        setTempData(migratedData)
       }
 
       const savedProcesses = localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.PROCESSES)
