@@ -7,7 +7,7 @@ export const useConnection = () => {
   const [disconnecting, setDisconnecting] = useState(false)
   const [connectionError, setConnectionError] = useState<string | null>(null)
 
-  const handleConnect = async (uri: string, mode: string) => {
+  const handleConnect = async (uri: string, mode: "rule" | "global" | "custom") => {
     try {
       setConnecting(true)
       setConnectionError(null)

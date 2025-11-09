@@ -9,17 +9,52 @@ import Regimes from "../../components/parts/home/Regimes/Regimes"
 import { IServer } from "../../types/IServer"
 import { useConnection } from "../../hooks/tauri/useConnection"
 import { useAppStatus } from "../../hooks/tauri/useAppStatus"
+import { useCustomRule } from "../../hooks/tauri/useCustomRule"
+import { Regime } from "../../types/IRegime"
+import useLocalStorageState from "../../hooks/useLocalStorage"
 
-// Исправляем тип - используем "rule" вместо "rules"
-type Regime = "rule" | "global"
+// Ключ для хранения режима в localStorage
+const REGIME_STORAGE_KEY = "current-regime"
 
 const Home: React.FC = () => {
   const [selectedServer, setSelectedServer] = useState<IServer | null>(null)
-  const [currentRegime, setCurrentRegime] = useState<Regime>("global")
+  const [currentRegime, setCurrentRegime] = useLocalStorageState<Regime>(
+    REGIME_STORAGE_KEY,
+    "global"
+  )
   const [validationError, setValidationError] = useState<string | null>(null)
 
   const { connect, disconnect, connecting, disconnecting, connectionError } = useConnection()
   const { status, loading: statusLoading } = useAppStatus()
+  const {
+    generateCustomRuleConfig,
+    isCustomModeActive,
+    generating: generatingCustomRule,
+  } = useCustomRule()
+
+  // Загружаем сохраненный режим при монтировании
+  useEffect(() => {
+    const savedRegime = localStorage.getItem(REGIME_STORAGE_KEY) as Regime | null
+    if (savedRegime && (savedRegime === "rule" || savedRegime === "global")) {
+      setCurrentRegime(savedRegime)
+      console.log("📂 Loaded regime from storage:", savedRegime)
+    }
+  }, [])
+
+  // Сохраняем режим при изменении
+  const handleRegimeChange = (regime: Regime) => {
+    setCurrentRegime(regime)
+    localStorage.setItem(REGIME_STORAGE_KEY, regime)
+    console.log("💾 Saved regime to storage:", regime)
+  }
+
+  // Определяем фактический режим для подключения
+  const getActualMode = (): "rule" | "global" | "custom" => {
+    if (currentRegime === "rule" && isCustomModeActive()) {
+      return "custom"
+    }
+    return currentRegime
+  }
 
   // Валидация данных перед подключением
   const validateConnectionParams = (): boolean => {
@@ -35,6 +70,12 @@ const Home: React.FC = () => {
 
     if (!currentRegime) {
       setValidationError("No regime selected")
+      return false
+    }
+
+    // Для custom режима проверяем, что конфигурация активна
+    if (getActualMode() === "custom" && !isCustomModeActive()) {
+      setValidationError("Custom rule configuration is not active")
       return false
     }
 
@@ -57,17 +98,25 @@ const Home: React.FC = () => {
         return
       }
 
+      const actualMode = getActualMode()
       console.log("✅ Connection params validated:", {
         server: selectedServer?.title,
         uri: selectedServer?.uri ? `${selectedServer.uri.substring(0, 50)}...` : "empty",
         regime: currentRegime,
+        actualMode: actualMode,
       })
 
       try {
-        await connect(selectedServer!.uri, currentRegime)
+        // Для custom режима сначала генерируем конфигурацию
+        if (actualMode === "custom") {
+          console.log("🔄 Generating custom rule configuration before connect...")
+          await generateCustomRuleConfig()
+        }
+
+        // Подключаемся с фактическим режимом
+        await connect(selectedServer!.uri, actualMode)
       } catch (error) {
         console.error("❌ Connection failed:", error)
-        // Ошибка уже обработана в useConnection
       }
     }
   }
@@ -76,6 +125,10 @@ const Home: React.FC = () => {
   useEffect(() => {
     setValidationError(null)
   }, [selectedServer, currentRegime])
+
+  // Определяем состояние кнопки
+  const isConnecting = connecting || disconnecting || generatingCustomRule
+  const isDisabled = !selectedServer || statusLoading || !!validationError
 
   return (
     <main className={styles.main}>
@@ -87,13 +140,13 @@ const Home: React.FC = () => {
       />
       <PowerButton
         isConnected={status?.connected || false}
-        isConnecting={connecting || disconnecting}
+        isConnecting={isConnecting}
         onPowerToggle={handlePowerToggle}
-        disabled={!selectedServer || statusLoading || !!validationError}
+        disabled={isDisabled}
       />
       <Regimes
         currentRegime={currentRegime}
-        onRegimeChange={setCurrentRegime}
+        onRegimeChange={handleRegimeChange}
       />
 
       {/* Отображение ошибок */}
@@ -105,12 +158,19 @@ const Home: React.FC = () => {
         <div className={styles.connectionError}>Connection error: {connectionError}</div>
       )}
 
+      {/* Индикатор custom режима */}
+      {currentRegime === "rule" && isCustomModeActive() && (
+        <div className={styles.customModeIndicator}>🛠️ Custom Rule Mode Active</div>
+      )}
+
       {/* Диагностическая информация */}
       <div className={styles.debugInfo}>
         <div>Selected Server: {selectedServer?.title || "None"}</div>
-        <div>Server URI: {selectedServer?.uri ? "✓ Present" : "✗ Missing"}</div>
         <div>Current Regime: {currentRegime}</div>
+        <div>Actual Mode: {getActualMode()}</div>
+        <div>Custom Mode Active: {isCustomModeActive() ? "Yes" : "No"}</div>
         <div>Connection Status: {status?.connected ? "Connected" : "Disconnected"}</div>
+        {generatingCustomRule && <div>🔄 Generating Custom Rules...</div>}
       </div>
     </main>
   )

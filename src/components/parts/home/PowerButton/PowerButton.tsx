@@ -43,7 +43,11 @@ const PowerButton: React.FC<PowerButtonProps> = ({
       </div>
 
       {/* Индикатор состояния */}
-      {isConnecting && <div className={styles.connectingText}>Connecting...</div>}
+      {isConnecting && (
+        <div className={styles.connectingText}>
+          {isConnecting ? "Connecting..." : "Generating Rules..."}
+        </div>
+      )}
     </div>
   )
 }

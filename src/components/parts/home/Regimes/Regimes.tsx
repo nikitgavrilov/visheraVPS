@@ -3,9 +3,8 @@ import React, { useState, useRef, useEffect } from "react"
 import styles from "./Regimes.module.scss"
 import { useTranslation } from "react-i18next"
 import { useAuth } from "../../../../hooks/tauri/useAuth"
-
-// Исправляем тип - используем "rule" вместо "rules"
-type Regime = "rule" | "global"
+import { useCustomRule } from "../../../../hooks/tauri/useCustomRule"
+import { Regime } from "../../../../types/IRegime"
 
 interface RegimesProps {
   currentRegime: Regime
@@ -14,6 +13,7 @@ interface RegimesProps {
 
 const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange }) => {
   const { isAuthenticated } = useAuth()
+  const { isCustomModeActive } = useCustomRule()
   const { t } = useTranslation()
 
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -35,7 +35,6 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange }) => {
       const bodyRect = bodyRef.current.getBoundingClientRect()
       let targetElement: HTMLElement | null = null
 
-      // Исправляем условие - используем "rule" вместо "rules"
       if (currentRegime === "rule" && rulesRef.current) {
         targetElement = rulesRef.current
       } else if (currentRegime === "global" && globalRef.current) {
@@ -51,7 +50,11 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange }) => {
         })
       }
     }
-    const timer = setTimeout(updateBackgroundPosition, 0)
+
+    // Обновляем позицию при изменении режима
+    updateBackgroundPosition()
+
+    const timer = setTimeout(updateBackgroundPosition, 100) // Небольшая задержка для гарантии
     window.addEventListener("resize", updateBackgroundPosition)
 
     return () => {
@@ -80,16 +83,15 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange }) => {
 
         <p
           ref={rulesRef}
-          // Исправляем передаваемое значение - "rule" вместо "rules"
           onClick={() => handleRegimeChange("rule")}
-          className={styles.rules}
+          className={`${styles.rules} ${currentRegime === "rule" ? styles.active : ""}`}
         >
           {t("regimeRules")}
         </p>
         <p
           ref={globalRef}
           onClick={() => handleRegimeChange("global")}
-          className={styles.global}
+          className={`${styles.global} ${currentRegime === "global" ? styles.active : ""}`}
         >
           {t("regimeGlobal")}
         </p>

@@ -4,3 +4,10 @@ export interface IRule {
   ruleSet: string
   IPCidr: string
 }
+
+export interface ICustomRuleRequest {
+  processNames: string[]
+  customProcessNames: string[]
+  domains: string[]
+  ipCidrs: string[]
+}

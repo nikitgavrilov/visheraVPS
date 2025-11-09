@@ -1,3 +1,4 @@
+// config/rule.settings.config.ts
 import { IRule } from "../types/IRule"
 import { IToggleItem } from "../types/IToggleItem"
 import TwitchIcon from "../icons/general/TwitchIcon"
@@ -23,4 +24,13 @@ export const CUSTOM_RULE_STORAGE_KEYS = {
   PROCESSES: "custom-rule-processes",
   ACTIVE: "custom-rule-active",
   DATA: "custom-rule-data",
+}
+
+// Функция для парсинга строк с разделителями
+export const parseCommaSeparated = (input: string): string[] => {
+  if (!input.trim()) return []
+  return input
+    .split(",")
+    .map(item => item.trim())
+    .filter(item => item.length > 0)
 }

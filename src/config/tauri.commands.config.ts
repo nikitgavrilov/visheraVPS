@@ -59,6 +59,27 @@ export interface CacheStats {
   max_entries: number
 }
 
+export interface CustomRuleRequest {
+  processNames: string[]
+  customProcessNames: string[]
+  domains: string[]
+  ipCidrs: string[]
+}
+
+// Команда для генерации advanced rule config
+export const generateAdvancedRuleConfig = (
+  processNames: string[],
+  customProcessNames: string[],
+  domains: string[],
+  ipCidrs: string[]
+): Promise<boolean> =>
+  invoke("generate_advanced_rule_config", {
+    processNames,
+    customProcessNames,
+    domains,
+    ipCidrs,
+  })
+
 // Основные команды подключения
 export const connect = (uri: string, mode: string): Promise<VisheraStatus> =>
   invoke("connect", { uri, mode })
