@@ -3,7 +3,6 @@ import React, { useState, useRef, useEffect } from "react"
 import styles from "./Regimes.module.scss"
 import { useTranslation } from "react-i18next"
 import { useAuth } from "../../../../hooks/tauri/useAuth"
-import { useCustomRule } from "../../../../hooks/tauri/useCustomRule"
 import { Regime } from "../../../../types/IRegime"
 
 interface RegimesProps {
@@ -13,7 +12,6 @@ interface RegimesProps {
 
 const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange }) => {
   const { isAuthenticated } = useAuth()
-  const { isCustomModeActive } = useCustomRule()
   const { t } = useTranslation()
 
   const bodyRef = useRef<HTMLDivElement>(null)
