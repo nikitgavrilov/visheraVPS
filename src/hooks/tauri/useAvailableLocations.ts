@@ -18,10 +18,10 @@ export const useAvailableLocations = () => {
       // Диагностика данных
       console.log("📊 [useAvailableLocations] Data analysis:", {
         totalLocations: availableLocations.length,
-        locations: availableLocations.map(([name, uri]) => ({
+        locations: availableLocations.map(([name, locationId]) => ({
           name,
-          uriLength: uri.length,
-          hasUri: uri.length > 0,
+          locationId,
+          locationIdLength: locationId.length,
         })),
       })
 

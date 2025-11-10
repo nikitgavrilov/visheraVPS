@@ -36,48 +36,84 @@ const locationIcons: Record<string, React.ReactNode> = {
 const SelectServer: React.FC<SelectServerProps> = ({ selectedServer, onServerSelect }) => {
   const [servers, setServers] = useState<IServer[]>([])
   const { t } = useTranslation()
-  const { isAuthenticated } = useAuth() // Убрали неиспользуемый user
+  const { isAuthenticated, user } = useAuth()
   const { locations, loading, error } = useAvailableLocations()
 
-  // Преобразование локаций в формат IServer
+  // Преобразование локаций в формат IServer с правильными URI
   useEffect(() => {
     console.log("🔄 [SelectServer] Processing locations:", {
       locationsCount: locations.length,
       locations,
       loading,
       error,
+      userSession: user, // Добавляем информацию о пользователе для отладки
     })
 
-    if (locations.length > 0) {
-      const serverList: IServer[] = locations.map(([title, uri]) => ({
-        id: title,
-        title,
-        icon: locationIcons[title] || <div>🌐</div>,
-        uri, // Добавляем URI
-      }))
+    if (locations.length > 0 && user?.servers) {
+      const serverList: IServer[] = locations.map(([locationName, locationId]) => {
+        // Получаем URI из servers пользователя по locationId
+        const serverUri = user.servers[locationId];
+        
+        console.log(`📍 [SelectServer] Processing location: ${locationName} (${locationId})`, {
+          hasUri: !!serverUri,
+          uriLength: serverUri?.length,
+          uriPreview: serverUri ? `${serverUri.substring(0, 50)}...` : 'empty'
+        });
 
-      console.log("✅ [SelectServer] Converted servers:", serverList)
+        return {
+          id: locationId, // Используем locationId как ID
+          title: locationName,
+          icon: locationIcons[locationName] || <div>🌐</div>,
+          uri: serverUri || "", // Берем URI из user.servers
+        }
+      }).filter(server => {
+        // Фильтруем только серверы с валидными URI
+        const isValid = server.uri && server.uri.startsWith('vless://');
+        if (!isValid) {
+          console.warn(`⚠️ [SelectServer] Invalid URI for server ${server.title}:`, server.uri);
+        }
+        return isValid;
+      });
+
+      console.log("✅ [SelectServer] Converted servers:", serverList.map(s => ({
+        title: s.title,
+        id: s.id,
+        hasUri: !!s.uri,
+        uriPreview: s.uri ? `${s.uri.substring(0, 30)}...` : 'empty'
+      })));
+
       setServers(serverList)
 
-      // Устанавливаем первый сервер по умолчанию, если ничего не выбрано
+      // Устанавливаем первый сервер по умолчанию, если ничего не выбрано и есть валидные серверы
       if (!selectedServer && serverList.length > 0) {
         console.log("🎯 [SelectServer] Setting default server:", serverList[0])
         onServerSelect(serverList[0])
+      } else if (serverList.length === 0) {
+        console.error("❌ [SelectServer] No servers with valid URIs found!");
       }
-    } else if (!loading && locations.length === 0) {
-      console.log("⚠️ [SelectServer] No locations received from backend")
+    } else if (!loading) {
+      if (locations.length === 0) {
+        console.log("⚠️ [SelectServer] No locations received from backend")
+      }
+      if (!user?.servers) {
+        console.log("⚠️ [SelectServer] No user servers data available")
+      }
     }
-  }, [locations, loading, error, selectedServer, onServerSelect])
+  }, [locations, loading, error, selectedServer, onServerSelect, user])
 
   // Функция для преобразования ISelectableItem обратно в IServer
   const handleServerSelect = (item: ISelectableItem) => {
     // Находим полный объект IServer по id
     const selectedServer = servers.find(server => server.id === item.id)
     if (selectedServer) {
-      console.log("🎯 [SelectServer] Server selected:", selectedServer)
+      console.log("🎯 [SelectServer] Server selected:", {
+        title: selectedServer.title,
+        id: selectedServer.id,
+        uriPreview: selectedServer.uri ? `${selectedServer.uri.substring(0, 30)}...` : 'empty'
+      })
       onServerSelect(selectedServer)
     } else {
-      console.error("Selected server not found in servers list")
+      console.error("❌ [SelectServer] Selected server not found in servers list")
     }
   }
 
@@ -91,7 +127,7 @@ const SelectServer: React.FC<SelectServerProps> = ({ selectedServer, onServerSel
   // Заглушка для неаутентифицированных пользователей
   const placeholderServer: ISelectableItem = {
     id: "-1",
-    title: "Unathorized user",
+    title: "Unauthorized user",
     icon: <div>🔒</div>,
   }
 
@@ -134,6 +170,30 @@ const SelectServer: React.FC<SelectServerProps> = ({ selectedServer, onServerSel
           onSelect={() => {}}
           disabled={true}
         />
+      </div>
+    )
+  }
+
+  if (servers.length === 0 && !loading) {
+    return (
+      <div className={styles.selectServer}>
+        <h2 className={styles.title}>{t("selectServer")}</h2>
+        <Dropdown
+          title="No servers available"
+          icon={<div>⚠️</div>}
+          content={[]}
+          isIconLeft={true}
+          selectedItem={{
+            id: "-3",
+            title: "No servers available",
+            icon: <div>⚠️</div>,
+          }}
+          onSelect={() => {}}
+          disabled={true}
+        />
+        <div style={{ color: 'orange', textAlign: 'center', marginTop: '10px', fontSize: '12px' }}>
+          No servers with valid configuration found
+        </div>
       </div>
     )
   }

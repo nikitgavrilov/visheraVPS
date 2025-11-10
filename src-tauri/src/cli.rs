@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use visheravps_lib::{
     auto_configure_dns, create_vishera_manager, debug_manager_state, generate_custom_rule_config,
@@ -90,21 +91,7 @@ enum DbCommands {
         #[arg(long)]
         user_id: String,
         #[arg(long)]
-        usa: Option<String>,
-        #[arg(long)]
-        netherlands: Option<String>,
-        #[arg(long)]
-        germany: Option<String>,
-        #[arg(long)]
-        finland: Option<String>,
-        #[arg(long)]
-        serbia: Option<String>,
-        #[arg(long)]
-        korea: Option<String>,
-        #[arg(long)]
-        kazakhstan: Option<String>,
-        #[arg(long)]
-        hongkong: Option<String>,
+        servers: Vec<String>, // Формат: "location=uri"
     },
     DeleteUser {
         #[arg(long)]
@@ -448,6 +435,7 @@ async fn main() -> Result<(), VisheraError> {
                         user_id: "test_user_123".to_string(),
                         subscription_days: 30,
                         user_key: "test_key_abc".to_string(),
+                        servers: Some(HashMap::new()),
                     };
 
                     match db_manager.create_user(request).await {
@@ -456,6 +444,7 @@ async fn main() -> Result<(), VisheraError> {
                             println!("   User ID: {}", user.user_id);
                             println!("   Subscription until: {}", user.subscription_day_left);
                             println!("   User Key: {}", user.user_key);
+                            println!("   Available servers: {}", user.servers.len());
                         }
                         Err(e) => eprintln!("❌ Failed to create test user: {}", e),
                     }
@@ -467,6 +456,7 @@ async fn main() -> Result<(), VisheraError> {
                         user_id,
                         subscription_days: days,
                         user_key: key,
+                        servers: Some(HashMap::new()),
                     };
 
                     match db_manager.create_user(request).await {
@@ -475,6 +465,7 @@ async fn main() -> Result<(), VisheraError> {
                             println!("   User ID: {}", user.user_id);
                             println!("   Subscription until: {}", user.subscription_day_left);
                             println!("   User Key: {}", user.user_key);
+                            println!("   Available servers: {}", user.servers.len());
                         }
                         Err(e) => eprintln!("❌ Failed to create user: {}", e),
                     }
@@ -494,30 +485,22 @@ async fn main() -> Result<(), VisheraError> {
                                     user.subscription_date, user.subscription_day_left
                                 );
                                 println!("   ├─ Key: {}", user.user_key);
-                                println!(
-                                    "   ├─ USA: {}",
-                                    if user.usa.is_empty() {
-                                        "none"
-                                    } else {
-                                        &user.usa
+                                println!("   ├─ Available servers: {}", user.servers.len());
+
+                                // Показываем непустые серверы
+                                let non_empty_servers: Vec<_> = user
+                                    .servers
+                                    .iter()
+                                    .filter(|(_, uri)| !uri.is_empty())
+                                    .collect();
+
+                                if !non_empty_servers.is_empty() {
+                                    println!("   ├─ Servers:");
+                                    for (location, uri) in non_empty_servers {
+                                        println!("   │  - {}: {}", location, uri);
                                     }
-                                );
-                                println!(
-                                    "   ├─ Netherlands: {}",
-                                    if user.netherlands.is_empty() {
-                                        "none"
-                                    } else {
-                                        &user.netherlands
-                                    }
-                                );
-                                println!(
-                                    "   ├─ Germany: {}",
-                                    if user.germany.is_empty() {
-                                        "none"
-                                    } else {
-                                        &user.germany
-                                    }
-                                );
+                                }
+
                                 println!(
                                     "   └─ Status: {}",
                                     if user.subscription_day_left
@@ -544,71 +527,34 @@ async fn main() -> Result<(), VisheraError> {
                             println!("   Subscription from: {}", user.subscription_date);
                             println!("   Subscription until: {}", user.subscription_day_left);
                             println!("   User Key: {}", user.user_key);
-                            println!("   Servers:");
-                            println!(
-                                "     - USA: {}",
-                                if user.usa.is_empty() {
-                                    "none"
-                                } else {
-                                    &user.usa
+
+                            // Показываем все серверы (даже пустые)
+                            println!("   All servers:");
+                            for (location, uri) in &user.servers {
+                                println!(
+                                    "     - {}: {}",
+                                    location,
+                                    if uri.is_empty() {
+                                        "not configured"
+                                    } else {
+                                        uri
+                                    }
+                                );
+                            }
+
+                            // Показываем только доступные серверы
+                            let available_servers: Vec<_> = user
+                                .servers
+                                .iter()
+                                .filter(|(_, uri)| !uri.is_empty())
+                                .collect();
+
+                            if !available_servers.is_empty() {
+                                println!("   Available servers:");
+                                for (location, uri) in available_servers {
+                                    println!("     - {}: {}", location, uri);
                                 }
-                            );
-                            println!(
-                                "     - Netherlands: {}",
-                                if user.netherlands.is_empty() {
-                                    "none"
-                                } else {
-                                    &user.netherlands
-                                }
-                            );
-                            println!(
-                                "     - Germany: {}",
-                                if user.germany.is_empty() {
-                                    "none"
-                                } else {
-                                    &user.germany
-                                }
-                            );
-                            println!(
-                                "     - Finland: {}",
-                                if user.finland.is_empty() {
-                                    "none"
-                                } else {
-                                    &user.finland
-                                }
-                            );
-                            println!(
-                                "     - Serbia: {}",
-                                if user.serbia.is_empty() {
-                                    "none"
-                                } else {
-                                    &user.serbia
-                                }
-                            );
-                            println!(
-                                "     - Korea: {}",
-                                if user.korea.is_empty() {
-                                    "none"
-                                } else {
-                                    &user.korea
-                                }
-                            );
-                            println!(
-                                "     - Kazakhstan: {}",
-                                if user.kazakhstan.is_empty() {
-                                    "none"
-                                } else {
-                                    &user.kazakhstan
-                                }
-                            );
-                            println!(
-                                "     - Hong Kong: {}",
-                                if user.hongkong.is_empty() {
-                                    "none"
-                                } else {
-                                    &user.hongkong
-                                }
-                            );
+                            }
 
                             let today = chrono::Utc::now().naive_utc().date();
                             if user.subscription_day_left >= today {
@@ -645,60 +591,54 @@ async fn main() -> Result<(), VisheraError> {
                     }
                 }
 
-                DbCommands::UpdateUserServers {
-                    user_id,
-                    usa,
-                    netherlands,
-                    germany,
-                    finland,
-                    serbia,
-                    korea,
-                    kazakhstan,
-                    hongkong,
-                } => {
+                DbCommands::UpdateUserServers { user_id, servers } => {
                     println!("🔄 Updating servers for user: {}", user_id);
+
+                    // Парсим серверы из формата "location=uri"
+                    let mut servers_map = HashMap::new();
+                    for server_arg in servers {
+                        let parts: Vec<&str> = server_arg.splitn(2, '=').collect();
+                        if parts.len() == 2 {
+                            servers_map.insert(parts[0].to_string(), parts[1].to_string());
+                        } else {
+                            eprintln!(
+                                "⚠️ Invalid server format: {}, expected 'location=uri'",
+                                server_arg
+                            );
+                        }
+                    }
+
+                    if servers_map.is_empty() {
+                        eprintln!("❌ No valid servers provided");
+                        return Ok(());
+                    }
+
                     let request = UpdateUserRequest {
                         user_id,
                         subscription_days: None,
                         user_key: None,
-                        usa,
-                        netherlands,
-                        germany,
-                        finland,
-                        serbia,
-                        korea,
-                        kazakhstan,
-                        hongkong,
+                        servers: Some(servers_map),
                     };
 
                     match db_manager.update_user(request).await {
                         Ok(user) => {
                             println!("✅ User servers updated successfully!");
                             println!("   User ID: {}", user.user_id);
-                            println!(
-                                "   USA: {}",
-                                if user.usa.is_empty() {
-                                    "none"
-                                } else {
-                                    &user.usa
+
+                            let available_servers: Vec<_> = user
+                                .servers
+                                .iter()
+                                .filter(|(_, uri)| !uri.is_empty())
+                                .collect();
+
+                            if !available_servers.is_empty() {
+                                println!("   Available servers:");
+                                for (location, uri) in available_servers {
+                                    println!("     - {}: {}", location, uri);
                                 }
-                            );
-                            println!(
-                                "   Netherlands: {}",
-                                if user.netherlands.is_empty() {
-                                    "none"
-                                } else {
-                                    &user.netherlands
-                                }
-                            );
-                            println!(
-                                "   Germany: {}",
-                                if user.germany.is_empty() {
-                                    "none"
-                                } else {
-                                    &user.germany
-                                }
-                            );
+                            } else {
+                                println!("   No servers configured");
+                            }
                         }
                         Err(e) => eprintln!("❌ Failed to update user servers: {}", e),
                     }
@@ -747,30 +687,21 @@ async fn main() -> Result<(), VisheraError> {
                                 session.subscription_valid_until
                             );
                             println!("   Authenticated at: {}", session.authenticated_at);
-                            println!("   Available locations:");
-                            if !session.servers.usa.is_empty() {
-                                println!("     - USA");
-                            }
-                            if !session.servers.netherlands.is_empty() {
-                                println!("     - Netherlands");
-                            }
-                            if !session.servers.germany.is_empty() {
-                                println!("     - Germany");
-                            }
-                            if !session.servers.finland.is_empty() {
-                                println!("     - Finland");
-                            }
-                            if !session.servers.serbia.is_empty() {
-                                println!("     - Serbia");
-                            }
-                            if !session.servers.korea.is_empty() {
-                                println!("     - Korea");
-                            }
-                            if !session.servers.kazakhstan.is_empty() {
-                                println!("     - Kazakhstan");
-                            }
-                            if !session.servers.hongkong.is_empty() {
-                                println!("     - Hong Kong");
+
+                            // Показываем доступные локации
+                            let available_locations: Vec<_> = session
+                                .servers
+                                .iter()
+                                .filter(|(_, uri)| !uri.is_empty())
+                                .collect();
+
+                            if !available_locations.is_empty() {
+                                println!("   Available locations:");
+                                for (location, _) in available_locations {
+                                    println!("     - {}", location);
+                                }
+                            } else {
+                                println!("   No locations available");
                             }
                         }
                         Err(e) => eprintln!("❌ Authentication failed: {}", e),
@@ -788,6 +719,15 @@ async fn main() -> Result<(), VisheraError> {
                                 session.subscription_valid_until
                             );
                             println!("   Authenticated at: {}", session.authenticated_at);
+
+                            // Показываем доступные локации
+                            let available_locations: Vec<_> = session
+                                .servers
+                                .iter()
+                                .filter(|(_, uri)| !uri.is_empty())
+                                .collect();
+
+                            println!("   Available locations: {}", available_locations.len());
                         }
                         None => println!("❌ No active session"),
                     }
@@ -803,6 +743,15 @@ async fn main() -> Result<(), VisheraError> {
                                 "   Subscription valid until: {}",
                                 session.subscription_valid_until
                             );
+
+                            // Показываем доступные локации
+                            let available_locations: Vec<_> = session
+                                .servers
+                                .iter()
+                                .filter(|(_, uri)| !uri.is_empty())
+                                .collect();
+
+                            println!("   Available locations: {}", available_locations.len());
                         }
                         Err(e) => eprintln!("❌ Session validation failed: {}", e),
                     }
@@ -825,16 +774,8 @@ async fn main() -> Result<(), VisheraError> {
                                 println!("❌ No locations available");
                             } else {
                                 println!("✅ Available locations:");
-                                for (location, uri) in locations {
-                                    println!(
-                                        "   - {}: {}",
-                                        location,
-                                        if uri.is_empty() {
-                                            "not configured"
-                                        } else {
-                                            "available"
-                                        }
-                                    );
+                                for (location_name, location_id) in locations {
+                                    println!("   - {} (ID: {})", location_name, location_id);
                                 }
                             }
                         }
@@ -852,6 +793,15 @@ async fn main() -> Result<(), VisheraError> {
                                 "   Subscription valid until: {}",
                                 session.subscription_valid_until
                             );
+
+                            // Показываем доступные локации
+                            let available_locations: Vec<_> = session
+                                .servers
+                                .iter()
+                                .filter(|(_, uri)| !uri.is_empty())
+                                .collect();
+
+                            println!("   Available locations: {}", available_locations.len());
                         }
                         Err(e) => eprintln!("❌ Failed to refresh user data: {}", e),
                     }

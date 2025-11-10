@@ -25,7 +25,7 @@ const Home: React.FC = () => {
   const [validationError, setValidationError] = useState<string | null>(null)
 
   const { connect, disconnect, connecting, disconnecting, connectionError } = useConnection()
-  const { status, loading: statusLoading } = useAppStatus()
+  const { status, loading: statusLoading, refetch: refetchStatus } = useAppStatus()
   const {
     generateCustomRuleConfig,
     isCustomModeActive,
@@ -35,7 +35,7 @@ const Home: React.FC = () => {
   // Загружаем сохраненный режим при монтировании
   useEffect(() => {
     const savedRegime = localStorage.getItem(REGIME_STORAGE_KEY) as Regime | null
-    if (savedRegime && (savedRegime === "rule" || savedRegime === "global")) {
+    if (savedRegime && (savedRegime === "rule" || savedRegime === "global" || savedRegime === "custom")) {
       setCurrentRegime(savedRegime)
       console.log("📂 Loaded regime from storage:", savedRegime)
     }
@@ -53,7 +53,7 @@ const Home: React.FC = () => {
     if (currentRegime === "rule" && isCustomModeActive()) {
       return "custom"
     }
-    return currentRegime
+    return currentRegime as "rule" | "global" | "custom"
   }
 
   // Валидация данных перед подключением
@@ -65,6 +65,12 @@ const Home: React.FC = () => {
 
     if (!selectedServer.uri) {
       setValidationError("Selected server has no URI")
+      return false
+    }
+
+    // Проверяем формат URI
+    if (!selectedServer.uri.startsWith("vless://")) {
+      setValidationError("Invalid server URI format. Must start with 'vless://'")
       return false
     }
 
@@ -88,7 +94,16 @@ const Home: React.FC = () => {
     if (status?.connected) {
       // Если подключены - отключаемся
       console.log("🔌 Disconnecting...")
-      await disconnect()
+      try {
+        const result = await disconnect()
+        console.log("✅ Disconnect completed:", result)
+        // Обновляем статус после отключения
+        await refetchStatus()
+      } catch (error) {
+        console.error("❌ Disconnect failed:", error)
+        // Даже при ошибке обновляем статус
+        await refetchStatus()
+      }
     } else {
       // Если отключены - подключаемся
       console.log("🔗 Attempting to connect...")
@@ -114,9 +129,14 @@ const Home: React.FC = () => {
         }
 
         // Подключаемся с фактическим режимом
-        await connect(selectedServer!.uri, actualMode)
+        const result = await connect(selectedServer!.uri, actualMode)
+        console.log("✅ Connect completed:", result)
+        // Обновляем статус после подключения
+        await refetchStatus()
       } catch (error) {
         console.error("❌ Connection failed:", error)
+        // Обновляем статус даже при ошибке
+        await refetchStatus()
       }
     }
   }
@@ -125,6 +145,13 @@ const Home: React.FC = () => {
   useEffect(() => {
     setValidationError(null)
   }, [selectedServer, currentRegime])
+
+  // Логируем ошибки подключения
+  useEffect(() => {
+    if (connectionError) {
+      console.error("🔴 Connection error:", connectionError)
+    }
+  }, [connectionError])
 
   // Определяем состояние кнопки
   const isConnecting = connecting || disconnecting || generatingCustomRule
@@ -148,6 +175,18 @@ const Home: React.FC = () => {
         currentRegime={currentRegime}
         onRegimeChange={handleRegimeChange}
       />
+      
+      {/* Отображение ошибок */}
+      {validationError && (
+        <div style={{ color: 'red', textAlign: 'center', marginTop: '10px' }}>
+          ⚠️ {validationError}
+        </div>
+      )}
+      {connectionError && (
+        <div style={{ color: 'red', textAlign: 'center', marginTop: '10px' }}>
+          🔴 Connection Error: {connectionError}
+        </div>
+      )}
     </main>
   )
 }

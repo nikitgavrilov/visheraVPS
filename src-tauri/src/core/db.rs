@@ -2,23 +2,17 @@ use crate::core::VisheraError;
 use chrono::{NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::mysql::MySqlPoolOptions;
-use sqlx::{FromRow, MySql, Pool};
+use sqlx::{MySql, Pool, Row};
+use std::collections::HashMap;
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct User {
     pub id: u32,
     pub user_id: String,
     pub subscription_date: NaiveDate,
     pub subscription_day_left: NaiveDate,
     pub user_key: String,
-    pub usa: String,
-    pub netherlands: String,
-    pub germany: String,
-    pub finland: String,
-    pub serbia: String,
-    pub korea: String,
-    pub kazakhstan: String,
-    pub hongkong: String,
+    pub servers: HashMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -26,6 +20,7 @@ pub struct CreateUserRequest {
     pub user_id: String,
     pub subscription_days: u32,
     pub user_key: String,
+    pub servers: Option<HashMap<String, String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -33,14 +28,7 @@ pub struct UpdateUserRequest {
     pub user_id: String,
     pub subscription_days: Option<u32>,
     pub user_key: Option<String>,
-    pub usa: Option<String>,
-    pub netherlands: Option<String>,
-    pub germany: Option<String>,
-    pub finland: Option<String>,
-    pub serbia: Option<String>,
-    pub korea: Option<String>,
-    pub kazakhstan: Option<String>,
-    pub hongkong: Option<String>,
+    pub servers: Option<HashMap<String, String>>,
 }
 
 #[derive(Debug)]
@@ -62,36 +50,156 @@ impl DatabaseManager {
     }
 
     pub async fn get_user_by_id(&self, user_id: &str) -> Result<Option<User>, VisheraError> {
-        let user = sqlx::query_as::<_, User>(
-            "SELECT id, user_id, subscription_date, subscription_day_left, user_key, usa, netherlands, germany, finland, serbia, korea, kazakhstan, hongkong FROM users WHERE user_id = ?"
-        )
-        .bind(user_id)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|e| VisheraError::DatabaseError(format!("Failed to get user: {}", e)))?;
+        let columns = self.get_location_columns().await?;
 
-        Ok(user)
+        let query = self.build_dynamic_user_query(&columns);
+
+        let row = sqlx::query(&query)
+            .bind(user_id)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|e| VisheraError::DatabaseError(format!("Failed to get user: {}", e)))?;
+
+        match row {
+            Some(row) => {
+                let id: u32 = row
+                    .try_get("id")
+                    .map_err(|e| VisheraError::DatabaseError(format!("Failed to get id: {}", e)))?;
+                let user_id: String = row.try_get("user_id").map_err(|e| {
+                    VisheraError::DatabaseError(format!("Failed to get user_id: {}", e))
+                })?;
+                let subscription_date: NaiveDate =
+                    row.try_get("subscription_date").map_err(|e| {
+                        VisheraError::DatabaseError(format!(
+                            "Failed to get subscription_date: {}",
+                            e
+                        ))
+                    })?;
+                let subscription_day_left: NaiveDate =
+                    row.try_get("subscription_day_left").map_err(|e| {
+                        VisheraError::DatabaseError(format!(
+                            "Failed to get subscription_day_left: {}",
+                            e
+                        ))
+                    })?;
+                let user_key: String = row.try_get("user_key").map_err(|e| {
+                    VisheraError::DatabaseError(format!("Failed to get user_key: {}", e))
+                })?;
+
+                let servers = self.extract_servers_from_row(&row, &columns).await?;
+
+                Ok(Some(User {
+                    id,
+                    user_id,
+                    subscription_date,
+                    subscription_day_left,
+                    user_key,
+                    servers,
+                }))
+            }
+            None => Ok(None),
+        }
     }
 
     pub async fn get_user_by_key(&self, user_key: &str) -> Result<Option<User>, VisheraError> {
-        let user = sqlx::query_as::<_, User>(
-            "SELECT id, user_id, subscription_date, subscription_day_left, user_key, usa, netherlands, germany, finland, serbia, korea, kazakhstan, hongkong FROM users WHERE user_key = ?"
-        )
-        .bind(user_key)
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|e| VisheraError::DatabaseError(format!("Failed to get user by key: {}", e)))?;
+        let columns = self.get_location_columns().await?;
+        let base_query = self.build_dynamic_user_query(&columns);
+        let query = base_query.replace("WHERE user_id = ?", "WHERE user_key = ?");
 
-        Ok(user)
+        let row = sqlx::query(&query)
+            .bind(user_key)
+            .fetch_optional(&self.pool)
+            .await
+            .map_err(|e| {
+                VisheraError::DatabaseError(format!("Failed to get user by key: {}", e))
+            })?;
+
+        match row {
+            Some(row) => {
+                let id: u32 = row
+                    .try_get("id")
+                    .map_err(|e| VisheraError::DatabaseError(format!("Failed to get id: {}", e)))?;
+                let user_id: String = row.try_get("user_id").map_err(|e| {
+                    VisheraError::DatabaseError(format!("Failed to get user_id: {}", e))
+                })?;
+                let subscription_date: NaiveDate =
+                    row.try_get("subscription_date").map_err(|e| {
+                        VisheraError::DatabaseError(format!(
+                            "Failed to get subscription_date: {}",
+                            e
+                        ))
+                    })?;
+                let subscription_day_left: NaiveDate =
+                    row.try_get("subscription_day_left").map_err(|e| {
+                        VisheraError::DatabaseError(format!(
+                            "Failed to get subscription_day_left: {}",
+                            e
+                        ))
+                    })?;
+                let user_key: String = row.try_get("user_key").map_err(|e| {
+                    VisheraError::DatabaseError(format!("Failed to get user_key: {}", e))
+                })?;
+
+                let servers = self.extract_servers_from_row(&row, &columns).await?;
+
+                Ok(Some(User {
+                    id,
+                    user_id,
+                    subscription_date,
+                    subscription_day_left,
+                    user_key,
+                    servers,
+                }))
+            }
+            None => Ok(None),
+        }
     }
 
     pub async fn get_all_users(&self) -> Result<Vec<User>, VisheraError> {
-        let users = sqlx::query_as::<_, User>(
-            "SELECT id, user_id, subscription_date, subscription_day_left, user_key, usa, netherlands, germany, finland, serbia, korea, kazakhstan, hongkong FROM users"
-        )
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|e| VisheraError::DatabaseError(format!("Failed to get users: {}", e)))?;
+        let columns = self.get_location_columns().await?;
+        let mut users = Vec::new();
+
+        let base_query = self
+            .build_dynamic_user_query(&columns)
+            .replace("WHERE user_id = ?", "");
+
+        let rows = sqlx::query(&base_query)
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| VisheraError::DatabaseError(format!("Failed to get users: {}", e)))?;
+
+        for row in rows {
+            let id: u32 = row
+                .try_get("id")
+                .map_err(|e| VisheraError::DatabaseError(format!("Failed to get id: {}", e)))?;
+            let user_id: String = row.try_get("user_id").map_err(|e| {
+                VisheraError::DatabaseError(format!("Failed to get user_id: {}", e))
+            })?;
+            let subscription_date: NaiveDate = row.try_get("subscription_date").map_err(|e| {
+                VisheraError::DatabaseError(format!("Failed to get subscription_date: {}", e))
+            })?;
+            let subscription_day_left: NaiveDate =
+                row.try_get("subscription_day_left").map_err(|e| {
+                    VisheraError::DatabaseError(format!(
+                        "Failed to get subscription_day_left: {}",
+                        e
+                    ))
+                })?;
+            let user_key: String = row.try_get("user_key").map_err(|e| {
+                VisheraError::DatabaseError(format!("Failed to get user_key: {}", e))
+            })?;
+
+            let servers = self.extract_servers_from_row(&row, &columns).await?;
+
+            users.push(User {
+                id,
+                user_id,
+                subscription_date,
+                subscription_day_left,
+                user_key,
+                servers,
+            });
+        }
 
         Ok(users)
     }
@@ -101,25 +209,37 @@ impl DatabaseManager {
         let subscription_day_left =
             subscription_date + chrono::Duration::days(request.subscription_days as i64);
 
-        let _result = sqlx::query(
-            "INSERT INTO users (user_id, subscription_date, subscription_day_left, user_key, usa, netherlands, germany, finland, serbia, korea, kazakhstan, hongkong) 
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-        )
-        .bind(&request.user_id)
-        .bind(subscription_date)
-        .bind(subscription_day_left)
-        .bind(&request.user_key)
-        .bind("")
-        .bind("")
-        .bind("")
-        .bind("")
-        .bind("")
-        .bind("")
-        .bind("")
-        .bind("")
-        .execute(&self.pool)
-        .await
-        .map_err(|e| VisheraError::DatabaseError(format!("Failed to create user: {}", e)))?;
+        let servers = request.servers.unwrap_or_default();
+        let columns = self.get_location_columns().await?;
+
+        // Строим динамический INSERT запрос
+        let column_names: Vec<String> = columns.iter().cloned().collect();
+        let placeholders: Vec<String> = columns.iter().map(|_| "?".to_string()).collect();
+
+        let query = format!(
+            "INSERT INTO users (user_id, subscription_date, subscription_day_left, user_key, {}) VALUES (?, ?, ?, ?, {})",
+            column_names.join(", "),
+            placeholders.join(", ")
+        );
+
+        let mut query_builder = sqlx::query(&query)
+            .bind(&request.user_id)
+            .bind(subscription_date)
+            .bind(subscription_day_left)
+            .bind(&request.user_key);
+
+        for column in &columns {
+            if let Some(server_uri) = servers.get(column) {
+                query_builder = query_builder.bind(server_uri);
+            } else {
+                query_builder = query_builder.bind("");
+            }
+        }
+
+        query_builder
+            .execute(&self.pool)
+            .await
+            .map_err(|e| VisheraError::DatabaseError(format!("Failed to create user: {}", e)))?;
 
         self.get_user_by_id(&request.user_id).await?.ok_or_else(|| {
             VisheraError::DatabaseError("Failed to retrieve created user".to_string())
@@ -139,32 +259,35 @@ impl DatabaseManager {
         };
 
         let user_key = request.user_key.unwrap_or(current_user.user_key);
-        let usa = request.usa.unwrap_or(current_user.usa);
-        let netherlands = request.netherlands.unwrap_or(current_user.netherlands);
-        let germany = request.germany.unwrap_or(current_user.germany);
-        let finland = request.finland.unwrap_or(current_user.finland);
-        let serbia = request.serbia.unwrap_or(current_user.serbia);
-        let korea = request.korea.unwrap_or(current_user.korea);
-        let kazakhstan = request.kazakhstan.unwrap_or(current_user.kazakhstan);
-        let hongkong = request.hongkong.unwrap_or(current_user.hongkong);
+        let servers = request.servers.unwrap_or(current_user.servers);
+        let columns = self.get_location_columns().await?;
 
-        sqlx::query(
-            "UPDATE users SET subscription_day_left = ?, user_key = ?, usa = ?, netherlands = ?, germany = ?, finland = ?, serbia = ?, korea = ?, kazakhstan = ?, hongkong = ? WHERE user_id = ?"
-        )
-        .bind(subscription_day_left)
-        .bind(user_key)
-        .bind(usa)
-        .bind(netherlands)
-        .bind(germany)
-        .bind(finland)
-        .bind(serbia)
-        .bind(korea)
-        .bind(kazakhstan)
-        .bind(hongkong)
-        .bind(&request.user_id)
-        .execute(&self.pool)
-        .await
-        .map_err(|e| VisheraError::DatabaseError(format!("Failed to update user: {}", e)))?;
+        // Строим динамический UPDATE запрос
+        let set_parts: Vec<String> = columns.iter().map(|col| format!("{} = ?", col)).collect();
+
+        let query = format!(
+            "UPDATE users SET subscription_day_left = ?, user_key = ?, {} WHERE user_id = ?",
+            set_parts.join(", ")
+        );
+
+        let mut query_builder = sqlx::query(&query)
+            .bind(subscription_day_left)
+            .bind(user_key);
+
+        for column in &columns {
+            if let Some(server_uri) = servers.get(column) {
+                query_builder = query_builder.bind(server_uri);
+            } else {
+                query_builder = query_builder.bind("");
+            }
+        }
+
+        query_builder = query_builder.bind(&request.user_id);
+
+        query_builder
+            .execute(&self.pool)
+            .await
+            .map_err(|e| VisheraError::DatabaseError(format!("Failed to update user: {}", e)))?;
 
         self.get_user_by_id(&request.user_id).await?.ok_or_else(|| {
             VisheraError::DatabaseError("Failed to retrieve updated user".to_string())
@@ -196,38 +319,18 @@ impl DatabaseManager {
     pub async fn get_user_servers(
         &self,
         user_id: &str,
-    ) -> Result<Vec<(String, String)>, VisheraError> {
+    ) -> Result<HashMap<String, String>, VisheraError> {
         let user = self
             .get_user_by_id(user_id)
             .await?
             .ok_or_else(|| VisheraError::DatabaseError("User not found".to_string()))?;
 
-        let mut servers = Vec::new();
-
-        if !user.usa.is_empty() {
-            servers.push(("USA".to_string(), user.usa));
-        }
-        if !user.netherlands.is_empty() {
-            servers.push(("Netherlands".to_string(), user.netherlands));
-        }
-        if !user.germany.is_empty() {
-            servers.push(("Germany".to_string(), user.germany));
-        }
-        if !user.finland.is_empty() {
-            servers.push(("Finland".to_string(), user.finland));
-        }
-        if !user.serbia.is_empty() {
-            servers.push(("Serbia".to_string(), user.serbia));
-        }
-        if !user.korea.is_empty() {
-            servers.push(("Korea".to_string(), user.korea));
-        }
-        if !user.kazakhstan.is_empty() {
-            servers.push(("Kazakhstan".to_string(), user.kazakhstan));
-        }
-        if !user.hongkong.is_empty() {
-            servers.push(("Hong Kong".to_string(), user.hongkong));
-        }
+        // Фильтруем только непустые серверы
+        let servers: HashMap<String, String> = user
+            .servers
+            .into_iter()
+            .filter(|(_, uri)| !uri.is_empty())
+            .collect();
 
         Ok(servers)
     }
@@ -238,5 +341,53 @@ impl DatabaseManager {
             .await
             .map(|_| true)
             .map_err(|e| VisheraError::DatabaseError(format!("Database connection failed: {}", e)))
+    }
+
+    // Вспомогательные методы для динамической работы с БД
+
+    async fn get_location_columns(&self) -> Result<Vec<String>, VisheraError> {
+        // Получаем все колонки таблицы users, исключая системные
+        let query = "
+            SELECT COLUMN_NAME 
+            FROM INFORMATION_SCHEMA.COLUMNS 
+            WHERE TABLE_NAME = 'users' 
+            AND TABLE_SCHEMA = DATABASE()
+            AND COLUMN_NAME NOT IN ('id', 'user_id', 'subscription_date', 'subscription_day_left', 'user_key')
+        ";
+
+        let columns: Vec<(String,)> =
+            sqlx::query_as(query)
+                .fetch_all(&self.pool)
+                .await
+                .map_err(|e| {
+                    VisheraError::DatabaseError(format!("Failed to get table columns: {}", e))
+                })?;
+
+        Ok(columns.into_iter().map(|(col,)| col).collect())
+    }
+
+    fn build_dynamic_user_query(&self, columns: &[String]) -> String {
+        let selected_columns = columns.join(", ");
+        format!(
+            "SELECT id, user_id, subscription_date, subscription_day_left, user_key, {} FROM users WHERE user_id = ?",
+            selected_columns
+        )
+    }
+
+    async fn extract_servers_from_row(
+        &self,
+        row: &sqlx::mysql::MySqlRow,
+        columns: &[String],
+    ) -> Result<HashMap<String, String>, VisheraError> {
+        let mut servers = HashMap::new();
+
+        for column in columns {
+            let value: String = row.try_get(column.as_str()).map_err(|e| {
+                VisheraError::DatabaseError(format!("Failed to get column {}: {}", column, e))
+            })?;
+            servers.insert(column.clone(), value);
+        }
+
+        Ok(servers)
     }
 }

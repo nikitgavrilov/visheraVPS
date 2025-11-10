@@ -9,9 +9,9 @@ use tokio::sync::Mutex;
 
 pub use core::{
     AuthManager, CreateUserRequest, DatabaseManager, DnsConfig, DnsScanResult, DnsTester,
-    ResolutionCacheStats, RoutingMode, SessionManager, UpdateUserRequest, User, UserServers,
-    UserSession, VisheraConfig, VisheraError, VisheraManager, VisheraStatus, INET4_ADDRESS,
-    INET6_ADDRESS, TUN_INTERFACE, TUN_MTU,
+    ResolutionCacheStats, RoutingMode, SessionManager, UpdateUserRequest, User, UserSession,
+    VisheraConfig, VisheraError, VisheraManager, VisheraStatus, INET4_ADDRESS, INET6_ADDRESS,
+    TUN_INTERFACE, TUN_MTU,
 };
 
 // Явно импортируем команды Tauri

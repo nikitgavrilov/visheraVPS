@@ -1,7 +1,8 @@
 use super::session_manager::SessionManager;
-use crate::core::{DatabaseManager, User, VisheraError};
+use crate::core::{DatabaseManager, VisheraError};
 use chrono::{NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -12,35 +13,8 @@ pub struct UserSession {
     pub user_id: String,
     pub user_key: String,
     pub subscription_valid_until: NaiveDate,
-    pub servers: UserServers,
+    pub servers: HashMap<String, String>, // Динамические серверы
     pub authenticated_at: chrono::DateTime<Utc>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct UserServers {
-    pub usa: String,
-    pub netherlands: String,
-    pub germany: String,
-    pub finland: String,
-    pub serbia: String,
-    pub korea: String,
-    pub kazakhstan: String,
-    pub hongkong: String,
-}
-
-impl From<User> for UserServers {
-    fn from(user: User) -> Self {
-        Self {
-            usa: user.usa,
-            netherlands: user.netherlands,
-            germany: user.germany,
-            finland: user.finland,
-            serbia: user.serbia,
-            korea: user.korea,
-            kazakhstan: user.kazakhstan,
-            hongkong: user.hongkong,
-        }
-    }
 }
 
 #[derive(Debug)]
@@ -50,6 +24,7 @@ pub struct AuthManager {
     last_update: Arc<Mutex<chrono::DateTime<Utc>>>,
     session_file: PathBuf,
     cli_session_manager: SessionManager,
+    available_locations: Arc<Mutex<Vec<String>>>,
 }
 
 impl AuthManager {
@@ -75,6 +50,7 @@ impl AuthManager {
             last_update: Arc::new(Mutex::new(Utc::now())),
             session_file,
             cli_session_manager,
+            available_locations: Arc::new(Mutex::new(Vec::new())),
         }
     }
 
@@ -141,9 +117,12 @@ impl AuthManager {
             user_id,
             user_key: user_key.to_string(),
             subscription_valid_until,
-            servers: UserServers::from(user),
+            servers: user.servers, // Динамические серверы из БД
             authenticated_at: Utc::now(),
         };
+
+        // Обновляем список доступных локаций
+        self.update_available_locations(&session.servers).await;
 
         let mut current_session = self.current_session.lock().await;
         *current_session = Some(session.clone());
@@ -154,6 +133,10 @@ impl AuthManager {
         *last_update = Utc::now();
 
         log::info!("✅ User {} authenticated successfully", session.user_id);
+        log::info!(
+            "📍 Available locations: {:?}",
+            self.get_available_locations_list().await
+        );
         Ok(session)
     }
 
@@ -235,9 +218,13 @@ impl AuthManager {
             user_id,
             user_key,
             subscription_valid_until,
-            servers: UserServers::from(user),
+            servers: user.servers,
             authenticated_at: Utc::now(),
         };
+
+        // Обновляем список доступных локаций
+        self.update_available_locations(&updated_session.servers)
+            .await;
 
         let mut current_session = self.current_session.lock().await;
         *current_session = Some(updated_session.clone());
@@ -272,6 +259,12 @@ impl AuthManager {
             *session = None;
         }
 
+        // Очищаем список доступных локаций
+        {
+            let mut locations = self.available_locations.lock().await;
+            *locations = Vec::new();
+        }
+
         let file_result = self.delete_session_file();
         let cli_result = self.cli_session_manager.clear_session();
 
@@ -294,31 +287,17 @@ impl AuthManager {
     pub async fn check_location_access(&self, location: &str) -> Result<String, VisheraError> {
         let session = self.validate_session().await?;
 
-        let server_uri = match location {
-            "usa" => session.servers.usa,
-            "netherlands" => session.servers.netherlands,
-            "germany" => session.servers.germany,
-            "finland" => session.servers.finland,
-            "serbia" => session.servers.serbia,
-            "korea" => session.servers.korea,
-            "kazakhstan" => session.servers.kazakhstan,
-            "hongkong" => session.servers.hongkong,
-            _ => {
-                return Err(VisheraError::InvalidConfig(format!(
-                    "Unknown location: {}",
-                    location
-                )))
+        // Динамически проверяем доступ к локации
+        if let Some(server_uri) = session.servers.get(location) {
+            if !server_uri.is_empty() {
+                return Ok(server_uri.clone());
             }
-        };
-
-        if server_uri.is_empty() {
-            return Err(VisheraError::InvalidConfig(format!(
-                "Location {} not available for this user",
-                location
-            )));
         }
 
-        Ok(server_uri)
+        Err(VisheraError::InvalidConfig(format!(
+            "Location '{}' not available for this user or not configured",
+            location
+        )))
     }
 
     pub async fn get_available_locations(&self) -> Result<Vec<(String, String)>, VisheraError> {
@@ -326,33 +305,16 @@ impl AuthManager {
 
         let mut locations = Vec::new();
 
-        if !session.servers.usa.is_empty() {
-            locations.push(("USA".to_string(), session.servers.usa.clone()));
+        // Динамически собираем все доступные локации
+        for (location_id, server_uri) in &session.servers {
+            if !server_uri.is_empty() {
+                let location_name = self.location_id_to_name(location_id);
+                locations.push((location_name, location_id.clone()));
+            }
         }
-        if !session.servers.netherlands.is_empty() {
-            locations.push((
-                "Netherlands".to_string(),
-                session.servers.netherlands.clone(),
-            ));
-        }
-        if !session.servers.germany.is_empty() {
-            locations.push(("Germany".to_string(), session.servers.germany.clone()));
-        }
-        if !session.servers.finland.is_empty() {
-            locations.push(("Finland".to_string(), session.servers.finland.clone()));
-        }
-        if !session.servers.serbia.is_empty() {
-            locations.push(("Serbia".to_string(), session.servers.serbia.clone()));
-        }
-        if !session.servers.korea.is_empty() {
-            locations.push(("Korea".to_string(), session.servers.korea.clone()));
-        }
-        if !session.servers.kazakhstan.is_empty() {
-            locations.push(("Kazakhstan".to_string(), session.servers.kazakhstan.clone()));
-        }
-        if !session.servers.hongkong.is_empty() {
-            locations.push(("Hong Kong".to_string(), session.servers.hongkong.clone()));
-        }
+
+        // Сортируем по имени для удобства
+        locations.sort_by(|a, b| a.0.cmp(&b.0));
 
         Ok(locations)
     }
@@ -363,5 +325,38 @@ impl AuthManager {
         let days_left = (session.subscription_valid_until - today).num_days();
 
         Ok((today, session.subscription_valid_until, days_left))
+    }
+
+    // Вспомогательные методы
+
+    async fn update_available_locations(&self, servers: &HashMap<String, String>) {
+        let available_locations: Vec<String> = servers
+            .iter()
+            .filter(|(_, uri)| !uri.is_empty())
+            .map(|(location, _)| location.clone())
+            .collect();
+
+        let mut locations_guard = self.available_locations.lock().await;
+        *locations_guard = available_locations;
+    }
+
+    async fn get_available_locations_list(&self) -> Vec<String> {
+        let locations_guard = self.available_locations.lock().await;
+        locations_guard.clone()
+    }
+
+    fn location_id_to_name(&self, location_id: &str) -> String {
+        // Преобразуем ID локации в читаемое название
+        let mut name = location_id.replace('_', " ");
+        if let Some(first_char) = name.get_mut(0..1) {
+            first_char.make_ascii_uppercase();
+        }
+        name
+    }
+
+    // Новый метод для получения всех доступных локаций (без URI)
+    pub async fn get_location_names(&self) -> Result<Vec<String>, VisheraError> {
+        let locations = self.get_available_locations().await?;
+        Ok(locations.into_iter().map(|(name, _)| name).collect())
     }
 }

@@ -14,6 +14,15 @@ export const useConnection = () => {
 
       console.log("🔄 [useConnection] Attempting to connect:", { uri, mode })
 
+      // Валидация URI перед подключением
+      if (!uri || uri.trim() === "") {
+        throw new Error("URI cannot be empty")
+      }
+
+      if (!uri.startsWith("vless://")) {
+        throw new Error("Invalid URI format. URI must start with 'vless://'")
+      }
+
       const result: VisheraStatus = await connect(uri, mode)
       console.log("✅ [useConnection] Connect result:", result)
 
@@ -40,6 +49,20 @@ export const useConnection = () => {
     } catch (err) {
       const error = err instanceof Error ? err.message : "Disconnect failed"
       console.error("❌ [useConnection] Disconnect error:", err)
+      
+      // ИГНОРИРУЕМ ошибку "Vishera is not running" - это нормальная ситуация
+      if (error.includes("Vishera is not running") || error.includes("not running")) {
+        console.log("ℹ️ [useConnection] Vishera already stopped, ignoring error")
+        // Возвращаем фиктивный статус "отключено"
+        return {
+          running: false,
+          connected: false,
+          pid: undefined,
+          interface: undefined,
+          diagnostics: "Already disconnected"
+        } as VisheraStatus
+      }
+      
       setConnectionError(error)
       throw err
     } finally {

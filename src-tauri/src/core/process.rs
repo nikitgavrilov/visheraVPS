@@ -1,3 +1,4 @@
+// src-tauri/src/core/process.rs
 use crate::core::VisheraError;
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -32,12 +33,11 @@ impl SingBoxProcess {
             return Err(VisheraError::SingBoxNotFound);
         }
 
-        // ИСПРАВЛЕНО: Безопасный путь для конфиг файла
-        let config_path = crate::get_app_data_file("singbox_config.json")
-            .map_err(|e| {
-                log::error!("Failed to get config path: {}", e);
-                VisheraError::IoError(std::io::Error::new(std::io::ErrorKind::Other, e))
-            })?;
+        // Безопасный путь для конфиг файла
+        let config_path = crate::get_app_data_file("singbox_config.json").map_err(|e| {
+            log::error!("Failed to get config path: {}", e);
+            VisheraError::IoError(std::io::Error::new(std::io::ErrorKind::Other, e))
+        })?;
 
         std::fs::write(&config_path, config_json).map_err(|e| {
             log::error!("Failed to write config: {}", e);
@@ -46,13 +46,46 @@ impl SingBoxProcess {
 
         log::debug!("Config written to: {:?}", config_path);
 
-        let mut cmd = Command::new(singbox_path);
-        cmd.arg("run")
-            .arg("-c")
-            .arg(&config_path)
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
+        // НАЧАЛО ИЗМЕНЕНИЙ - Скрытие окна процесса
+        let mut cmd;
+
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+            let mut std_cmd = std::process::Command::new(singbox_path);
+            std_cmd
+                .arg("run")
+                .arg("-c")
+                .arg(&config_path)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+
+            // В релизной сборке скрываем окно
+            if !cfg!(debug_assertions) {
+                std_cmd.creation_flags(CREATE_NO_WINDOW);
+                log::debug!("✅ Window hidden for sing-box process (release mode)");
+            } else {
+                log::debug!("🔧 Debug mode - sing-box window visible");
+            }
+
+            // Конвертируем std::process::Command в tokio::process::Command
+            cmd = Command::from(std_cmd);
+        }
+
+        #[cfg(not(windows))]
+        {
+            cmd = Command::new(singbox_path);
+            cmd.arg("run")
+                .arg("-c")
+                .arg(&config_path)
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped());
+        }
+        // КОНЕЦ ИЗМЕНЕНИЙ
+
+        cmd.kill_on_drop(true);
 
         cmd.env("ENABLE_DEPRECATED_TUN_ADDRESS_X", "true");
         cmd.env("ENABLE_DEPRECATED_DNS_FORMAT", "true");
@@ -144,7 +177,6 @@ impl SingBoxProcess {
         };
 
         if !process_running {
-            // Заменяем get_diagnostics на простую диагностику
             let error_msg = "Process failed to start or exited immediately".to_string();
             log::error!("{}", error_msg);
             return Err(VisheraError::ProcessError(error_msg));

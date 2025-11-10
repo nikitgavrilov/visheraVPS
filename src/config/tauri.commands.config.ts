@@ -18,24 +18,27 @@ export interface VisheraStatus {
   diagnostics?: string
 }
 
+export type ConnectionMode = "global" | "rule" | "custom"
+
 export interface UserSession {
   user_id: string
   user_key: string
   subscription_valid_until: string
-  servers: UserServers
+  servers: Record<string, string> // Изменено на динамическую хэш-мапу
   authenticated_at: string
 }
 
-export interface UserServers {
-  usa: string
-  netherlands: string
-  germany: string
-  finland: string
-  serbia: string
-  korea: string
-  kazakhstan: string
-  hongkong: string
-}
+// Удаляем старый интерфейс UserServers, так как теперь используется Record<string, string>
+// export interface UserServers {
+//   usa: string
+//   netherlands: string
+//   germany: string
+//   finland: string
+//   serbia: string
+//   korea: string
+//   kazakhstan: string
+//   hongkong: string
+// }
 
 export interface DnsTestResults {
   servers: Record<string, string>
