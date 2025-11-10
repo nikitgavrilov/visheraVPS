@@ -1,10 +1,10 @@
-// src-tauri/src/core/mod.rs
 pub mod auth;
 pub mod commands;
 pub mod config;
 pub mod db;
 pub mod dns;
 pub mod error;
+pub mod ip_utils;
 pub mod net_utils;
 pub mod process;
 pub mod session_manager;
@@ -31,6 +31,9 @@ pub use config::{RoutingMode, VisheraConfig};
 pub use db::{CreateUserRequest, DatabaseManager, UpdateUserRequest, User};
 pub use dns::{CacheStats, DnsConfig, DnsScanResult, DnsTester, ResolutionCacheStats};
 pub use error::VisheraError;
+pub use ip_utils::{
+    cidr_to_ip_net, expand_cidr_to_ips, get_private_cidrs, is_ip_in_cidr, is_private_ip,
+};
 pub use net_utils::measure_latency;
 pub use process::SingBoxProcess;
 pub use session_manager::SessionManager;

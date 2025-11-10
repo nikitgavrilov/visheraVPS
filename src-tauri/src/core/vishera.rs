@@ -1,6 +1,7 @@
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
+use sysinfo::{Pid, System};
 use tokio::sync::Mutex;
 
 use crate::core::RoutingMode;
@@ -43,15 +44,17 @@ impl VisheraManager {
     ) -> Result<VisheraStatus, VisheraError> {
         let mut guard = self.process.lock().await;
 
-        // Проверяем, не запущен ли уже процесс
+        // Защита от множественных подключений
         if let Some(process) = guard.as_ref() {
             if process.is_running().await {
-                log::warn!("Process is already running, stopping it first");
-                // Останавливаем предыдущий процесс перед запуском нового
-                drop(guard); // Освобождаем блокировку перед остановкой
-                self.stop().await?;
-                // Снова получаем блокировку для запуска нового процесса
-                guard = self.process.lock().await;
+                log::warn!("Process is already running, returning current status");
+                return Ok(VisheraStatus {
+                    running: true,
+                    pid: process.id(),
+                    connected: true,
+                    interface: Some(TUN_INTERFACE.to_string()),
+                    diagnostics: Some("Already running".to_string()),
+                });
             } else {
                 // Очищаем мертвый процесс
                 *guard = None;
@@ -90,7 +93,6 @@ impl VisheraManager {
 
         // Проверяем, запустился ли процесс
         if !process.is_running().await {
-            // Заменяем get_diagnostics на простую диагностику
             let error_msg = "Process failed to start or exited immediately".to_string();
             log::error!("{}", error_msg);
             return Err(VisheraError::ProcessError(error_msg));
@@ -115,7 +117,15 @@ impl VisheraManager {
         match guard.take() {
             Some(mut process) => {
                 log::info!("Stopping sing-box process...");
-                process.kill().await?;
+
+                // Используем безопасное завершение
+                if let Err(e) = process.safe_shutdown().await {
+                    log::warn!("Safe shutdown failed, forcing kill: {}", e);
+                    process.kill().await?;
+                }
+
+                // Даем время системе освободить ресурсы
+                tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
 
                 // ИСПРАВЛЕНО: Безопасный путь для PID файла
                 let pid_path = crate::get_app_data_file("vishera.pid")?;
@@ -144,17 +154,32 @@ impl VisheraManager {
         match guard.as_ref() {
             Some(process) => {
                 let running = process.is_running().await;
+                let pid = process.id();
+
+                // Дополнительная проверка через системные утилиты
+                let detailed_running = if running {
+                    true
+                } else {
+                    // Проверяем через системные инструменты
+                    let sys = System::new_all();
+                    pid.map(|p| sys.process(Pid::from(p as usize)).is_some())
+                        .unwrap_or(false)
+                };
 
                 VisheraStatus {
-                    running,
-                    pid: process.id(),
-                    connected: running,
-                    interface: if running {
+                    running: detailed_running,
+                    pid,
+                    connected: detailed_running,
+                    interface: if detailed_running {
                         Some(TUN_INTERFACE.to_string())
                     } else {
                         None
                     },
-                    diagnostics: None,
+                    diagnostics: if !detailed_running && running {
+                        Some("Process marked as running but not found in system".to_string())
+                    } else {
+                        None
+                    },
                 }
             }
             None => VisheraStatus {

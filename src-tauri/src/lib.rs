@@ -1,4 +1,3 @@
-// src-tauri/src/lib.rs
 pub mod core;
 
 use once_cell::sync::OnceCell;
@@ -49,7 +48,6 @@ pub struct CustomRuleRequest {
     pub ip_cidrs: Vec<String>,
 }
 
-/// Получить директорию данных приложения (кросс-платформенно)
 pub fn get_app_data_dir() -> Result<PathBuf, VisheraError> {
     #[cfg(windows)]
     {
@@ -62,15 +60,18 @@ pub fn get_app_data_dir() -> Result<PathBuf, VisheraError> {
 
     #[cfg(not(windows))]
     {
-        let home = dirs::home_dir()
-            .ok_or_else(|| VisheraError::Other("Failed to get home directory".to_string()))?;
-        let app_dir = home.join(".visheravps");
-        std::fs::create_dir_all(&app_dir)?;
-        Ok(app_dir)
+        if let Some(home) = dirs::home_dir() {
+            let app_dir = home.join(".visheravps");
+            std::fs::create_dir_all(&app_dir)?;
+            Ok(app_dir)
+        } else {
+            let app_dir = PathBuf::from(".visheravps");
+            std::fs::create_dir_all(&app_dir)?;
+            Ok(app_dir)
+        }
     }
 }
 
-/// Получить путь к файлу в директории данных приложения
 pub fn get_app_data_file(filename: &str) -> Result<PathBuf, VisheraError> {
     Ok(get_app_data_dir()?.join(filename))
 }
@@ -83,9 +84,13 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
         return Ok(());
     }
 
+    // Устанавливаем переменную окружения RUST_LOG, если она не установлена
+    if std::env::var("RUST_LOG").is_err() {
+        std::env::set_var("RUST_LOG", "info");
+    }
+
     log::info!("🔗 Initializing database connection...");
 
-    // ОБНОВЛЕННАЯ СТРОКА ПОДКЛЮЧЕНИЯ
     let database_url =
         "mysql://vishera_user:l7SO8mzasEfAPja@146.19.247.155:3306/vishera_db".to_string();
 
@@ -257,7 +262,6 @@ pub fn generate_custom_rule_config(request: CustomRuleRequest) -> Result<(), Vis
     all_domains.extend(request.domains);
     all_ip_cidrs.extend(request.ip_cidrs);
 
-    // Удаление дубликатов
     all_process_names.sort_unstable();
     all_process_names.dedup();
     all_domains.sort_unstable();
@@ -384,7 +388,6 @@ pub async fn debug_manager_state() -> String {
     format!("Manager state: {:?}", status)
 }
 
-// Добавленные функции для проверки инициализации менеджеров
 pub fn is_database_manager_initialized() -> bool {
     DATABASE_MANAGER.get().is_some()
 }
@@ -399,10 +402,16 @@ pub fn is_vishera_manager_initialized() -> bool {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Инициализация логгера только здесь
     env_logger::init();
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_os::init())
+        // Закомментирован плагин updater, так как в текущей версии он вызывает ошибки
+        // .plugin(tauri_plugin_updater::init())
         .setup(|_app| {
             tauri::async_runtime::block_on(async {
                 if let Err(e) = init_vishera_backend().await {

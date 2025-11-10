@@ -4,14 +4,13 @@ use tokio::time::timeout;
 use once_cell::sync::Lazy;
 use std::sync::Arc;
 use tokio::sync::Mutex;
+use ipnet::IpNet;
 use crate::core::DnsTester;
 
-// Глобальный экземпляр DNS тестера для кеширования
 static DNS_TESTER: Lazy<Arc<Mutex<DnsTester>>> = Lazy::new(|| {
     Arc::new(Mutex::new(DnsTester::new()))
 });
 
-/// Измеряет задержку до сервера через TCP подключение с DNS-кешированием
 pub async fn measure_latency(host: &str, port: u16) -> Option<u64> {
     let resolved_host = if is_ip_address(host) {
         host.to_string()
@@ -49,7 +48,6 @@ pub async fn measure_latency(host: &str, port: u16) -> Option<u64> {
     }
 }
 
-/// Вспомогательная функция для разрешения хоста с использованием кеша
 async fn resolve_host_with_cache(host: &str) -> Option<String> {
     let dns_tester = DNS_TESTER.lock().await;
     match dns_tester.resolve_domain_with_cache(host).await {
@@ -67,9 +65,16 @@ async fn resolve_host_with_cache(host: &str) -> Option<String> {
     }
 }
 
-/// Проверяет, является ли строка IP адресом
 fn is_ip_address(host: &str) -> bool {
-    host.parse::<std::net::IpAddr>().is_ok()
+    if host.parse::<std::net::IpAddr>().is_ok() {
+        return true;
+    }
+    
+    if host.parse::<IpNet>().is_ok() {
+        return true;
+    }
+    
+    false
 }
 
 #[cfg(test)]
@@ -81,6 +86,8 @@ mod tests {
         assert!(is_ip_address("192.168.1.1"));
         assert!(is_ip_address("::1"));
         assert!(is_ip_address("2001:db8::1"));
+        assert!(is_ip_address("192.168.1.0/24"));
+        assert!(is_ip_address("2001:db8::/32"));
         assert!(!is_ip_address("example.com"));
         assert!(!is_ip_address("localhost"));
     }

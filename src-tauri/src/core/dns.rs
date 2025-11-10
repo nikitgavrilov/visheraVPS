@@ -42,7 +42,6 @@ impl Default for DnsConfig {
             enable_static_ip: false,
             proxy_resolve_mode: "fakeip".to_string(),
             resolver_addresses: vec![
-                // ==================== ГЛОБАЛЬНЫЕ DNS ====================
                 "udp://1.1.1.1".to_string(),
                 "udp://1.0.0.1".to_string(),
                 "tls://1.1.1.1".to_string(),
@@ -244,7 +243,6 @@ pub struct CacheInfo {
 
 impl DnsTester {
     pub fn new() -> Self {
-        // ИСПРАВЛЕНО: Используем безопасный путь для кэша DNS
         let cache_file = crate::get_app_data_file("dns_scan_cache.json")
             .unwrap_or_else(|_| PathBuf::from("dns_scan_cache.json"));
         Self {
@@ -259,7 +257,6 @@ impl DnsTester {
     }
 
     pub fn with_config(config: DnsConfig) -> Self {
-        // ИСПРАВЛЕНО: Используем безопасный путь для кэша DNS
         let cache_file = crate::get_app_data_file("dns_scan_cache.json")
             .unwrap_or_else(|_| PathBuf::from("dns_scan_cache.json"));
         Self {
@@ -767,15 +764,16 @@ async fn test_udp_dns(server: &str) -> Result<(), VisheraError> {
 
 async fn test_tls_dns(server: &str) -> Result<(), VisheraError> {
     let client = reqwest::Client::builder()
+        .use_rustls_tls()
         .danger_accept_invalid_certs(true)
         .timeout(Duration::from_secs(5))
         .build()
         .map_err(|e| VisheraError::DnsError(format!("Failed to create HTTP client: {}", e)))?;
 
-    let url = format!("tcp://{}:853", server);
+    let url = format!("https://{}:853", server);
 
     let response = client
-        .head(&url)
+        .get(&url)
         .send()
         .await
         .map_err(|e| VisheraError::DnsError(format!("TLS DNS request failed: {}", e)))?;
@@ -792,6 +790,7 @@ async fn test_tls_dns(server: &str) -> Result<(), VisheraError> {
 
 async fn test_https_dns(server: &str) -> Result<(), VisheraError> {
     let client = reqwest::Client::builder()
+        .use_rustls_tls()
         .danger_accept_invalid_certs(true)
         .timeout(Duration::from_secs(5))
         .build()
@@ -804,7 +803,7 @@ async fn test_https_dns(server: &str) -> Result<(), VisheraError> {
     };
 
     let response = client
-        .head(&url)
+        .get(&url)
         .send()
         .await
         .map_err(|e| VisheraError::DnsError(format!("HTTPS DNS request failed: {}", e)))?;

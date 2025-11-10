@@ -1,0 +1,37 @@
+{
+  "final_dns": "local",
+  "final_outbound": "proxy",
+  "route_rules": [
+    {
+      "outbound": "proxy",
+      "process_name": [
+        "firefox.exe",
+        "telegram.exe"
+      ]
+    },
+    {
+      "domain": [
+        "google.com",
+        "youtube.com"
+      ],
+      "outbound": "proxy"
+    },
+    {
+      "ip_cidr": [
+        "10.0.0.0/16",
+        "192.168.1.0/24"
+      ],
+      "outbound": "proxy"
+    },
+    {
+      "ip_cidr": [
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "127.0.0.0/8",
+        "169.254.0.0/16"
+      ],
+      "outbound": "direct"
+    }
+  ]
+}
