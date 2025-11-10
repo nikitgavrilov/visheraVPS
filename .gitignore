@@ -24,3 +24,5 @@ dist-ssr
 *.sw?
 
 src-tauri/dns_scan_cache
+.env
+*.env

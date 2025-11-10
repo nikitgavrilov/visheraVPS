@@ -14,7 +14,6 @@ pub use core::{
     TUN_INTERFACE, TUN_MTU,
 };
 
-// Явно импортируем команды Tauri
 use crate::core::commands::{
     authenticate_user, auto_dns_configure, connect, connect_to_location, disconnect,
     generate_advanced_rule_config, generate_dns_config, get_app_status, get_available_locations,
@@ -85,8 +84,10 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
     }
 
     log::info!("🔗 Initializing database connection...");
-    let database_url = std::env::var("DATABASE_URL")
-        .unwrap_or_else(|_| "mysql://root:root@localhost/vishera_db".to_string());
+
+    // ОБНОВЛЕННАЯ СТРОКА ПОДКЛЮЧЕНИЯ
+    let database_url =
+        "mysql://vishera_user:l7SO8mzasEfAPja@146.19.247.155:3306/vishera_db".to_string();
 
     log::info!("Trying database URL: {}", database_url);
     let db_manager = DatabaseManager::new(&database_url).await.map_err(|e| {
