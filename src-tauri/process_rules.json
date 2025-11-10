@@ -107,9 +107,43 @@
     {
       "name": "Battlefield 6",
       "process_names": ["bf2042.exe", "battlefield2042.exe"],
-      "domains": ["battlefield.com", "ea.com", "origin.com"],
-      "domain_suffixes": [".battlefield.com", ".ea.com", ".origin.com"],
-      "domain_keywords": ["battlefield"],
+      "domains": [
+        "battlefield.com",
+        "battlefield6.com",
+        "ea.com",
+        "bf6.ea.com",
+        "battlefield6.ea.com",
+        "portal.battlefield.com",
+        "portal.battlefield6.com",
+        "bf6portal.ea.com",
+        "portal.battlefieldportal.gg",
+        "bfportal.gg",
+        "live.battlefield.com",
+        "stats.battlefield.com",
+        "api.battlefield.com",
+        "content.battlefield.com",
+        "cdn.battlefield.com",
+        "origin.com",
+        "eaassets.com",
+        "eagames.com",
+        "eacom.com",
+        "eaplay.com"
+      ],
+      "domain_suffixes": [
+        ".battlefield.com",
+        ".battlefield6.com",
+        ".battlefieldportal.gg",
+        ".bfportal.gg",
+        ".ea.com",
+        ".origin.com"
+      ],
+      "domain_keywords": [
+        "battlefield",
+        "bf6",
+        "ea",
+        "portal",
+        "bfportal"
+      ],
       "ip_cidrs": []
     },
     {
@@ -153,7 +187,7 @@
       "ip_cidrs": []
     },
     {
-      "name": "Tom Clancy’s Rainbow Six Siege",
+      "name": "Tom Clancy's Rainbow Six Siege",
       "process_names": ["RainbowSix.exe", "RainbowSixSiege.exe"],
       "domains": ["rainbow6.com", "ubisoft.com"],
       "domain_suffixes": [".rainbow6.com", ".ubisoft.com"],
