@@ -312,7 +312,7 @@ pub fn generate_custom_rule_config(request: CustomRuleRequest) -> Result<(), Vis
     }));
 
     let custom_config = serde_json::json!({
-        "final_outbound": "proxy",
+        "final_outbound": "direct",
         "final_dns": "local",
         "route_rules": route_rules
     });

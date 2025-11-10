@@ -7,7 +7,6 @@ import {
   DEFAULT_PROCESSES,
 } from "../../config/rule.settings.config"
 import { IRule } from "../../types/IRule"
-import { IToggleItem } from "../../types/IToggleItem"
 
 export const useCustomRule = () => {
   const [generating, setGenerating] = useState(false)
