@@ -166,24 +166,15 @@ impl VisheraManager {
             *state_guard = ConnectionState::Connecting;
         }
 
+        // Сначала безопасно остановим существующий процесс
+        self.stop().await?;
+
+        // Ждем завершения остановки
+        tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
+
         let mut guard = self.process.lock().await;
 
-        // Перед запуском нового процесса убедимся, что старый полностью завершен
-        if let Some(process) = guard.as_ref() {
-            if process.is_running().await {
-                log::warn!("Process is already running, returning current status");
-                let state_guard = self.state.lock().await;
-                return Ok(state_guard.clone().into());
-            } else {
-                // Если процесс не запущен, но еще существует, завершим его
-                log::debug!("Cleaning up previous process instance");
-                *guard = None;
-                // Даем время для cleanup
-                tokio::time::sleep(tokio::time::Duration::from_millis(500)).await;
-            }
-        }
-
-        log::info!("Starting Vishera with routing mode: {:?}", mode);
+        log::info!("🚀 Starting Vishera with routing mode: {:?}", mode);
         config.set_routing_mode(mode);
 
         let config_json = config.to_singbox_config().await?;
@@ -220,8 +211,9 @@ impl VisheraManager {
 
         let pid = process.id().unwrap_or(0);
 
-        // Дополнительная проверка через 1 секунду после запуска
-        tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
+        // УВЕЛИЧИМ время проверки до 3 секунд
+        log::info!("⏳ Performing stability check (3 seconds)...");
+        tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
 
         if !process.is_running().await {
             log::error!("Process stopped immediately after startup");
@@ -243,7 +235,7 @@ impl VisheraManager {
 
         *guard = Some(process);
 
-        log::info!("Vishera started successfully with PID: {:?}", pid);
+        log::info!("✅ Vishera started successfully with PID: {}", pid);
 
         let state_guard = self.state.lock().await;
         Ok(state_guard.clone().into())

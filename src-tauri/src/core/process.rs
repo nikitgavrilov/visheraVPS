@@ -19,6 +19,20 @@ pub struct SingBoxProcess {
     state: Arc<Mutex<ProcessState>>,
 }
 
+// Добавляем реализацию Clone для SingBoxProcess
+impl Clone for SingBoxProcess {
+    fn clone(&self) -> Self {
+        Self {
+            child: Arc::clone(&self.child),
+            pid: self.pid,
+            stderr_data: Arc::clone(&self.stderr_data),
+            stdout_data: Arc::clone(&self.stdout_data),
+            running: Arc::clone(&self.running),
+            state: Arc::clone(&self.state),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum ProcessState {
     Starting,
@@ -86,9 +100,11 @@ impl SingBoxProcess {
 
         cmd.kill_on_drop(true);
 
+        // ДОБАВИМ параметры для стабильности сети
         cmd.env("ENABLE_DEPRECATED_TUN_ADDRESS_X", "true");
         cmd.env("ENABLE_DEPRECATED_DNS_FORMAT", "true");
         cmd.env("ENABLE_DEPRECATED_SPECIAL_OUTBOUNDS", "true");
+        cmd.env("GODEBUG", "asyncpreemptoff=1"); // Уменьшаем прерывания для сетевых операций
 
         log::debug!("Command: {:?}", cmd);
 
@@ -120,22 +136,45 @@ impl SingBoxProcess {
 
         let child_arc = Arc::new(Mutex::new(Some(child)));
 
-        // Захватываем stderr для логирования
+        // УЛУЧШИМ обработку stderr - различаем типы ошибок
         let stderr_data_clone = Arc::clone(&stderr_data);
         tokio::spawn(async move {
             let mut reader = BufReader::new(stderr);
             let mut line = String::new();
+            let mut network_error_count = 0;
 
             while let Ok(n) = reader.read_line(&mut line).await {
                 if n == 0 {
                     break;
                 }
                 let trimmed_line = line.trim();
-                log::debug!("Sing-box stderr: {}", trimmed_line);
-                
-                // Логируем важные сообщения об ошибках
+
+                // КЛАССИФИЦИРУЕМ ошибки
                 if trimmed_line.to_lowercase().contains("error") {
-                    log::error!("Sing-box error: {}", trimmed_line);
+                    if trimmed_line.contains("forcibly closed by the remote host") {
+                        network_error_count += 1;
+                        log::warn!("🌐 Network error (remote host closed): {}", trimmed_line);
+                    } else if trimmed_line.contains("i/o timeout") {
+                        network_error_count += 1;
+                        log::warn!("⏱️ Network timeout: {}", trimmed_line);
+                    } else if trimmed_line.contains("connection refused") {
+                        network_error_count += 1;
+                        log::warn!("🚫 Connection refused: {}", trimmed_line);
+                    } else {
+                        log::error!("Sing-box error: {}", trimmed_line);
+                    }
+
+                    // Если много сетевых ошибок подряд - это может быть проблемой сервера
+                    if network_error_count > 3 {
+                        log::warn!(
+                            "🔴 Multiple network errors detected - server might be unstable"
+                        );
+                    }
+                } else if trimmed_line.contains("started") || trimmed_line.contains("ready") {
+                    log::info!("✅ Sing-box: {}", trimmed_line);
+                    network_error_count = 0; // сбрасываем счетчик при успешных сообщениях
+                } else {
+                    log::debug!("Sing-box stderr: {}", trimmed_line);
                 }
 
                 let mut data = stderr_data_clone.lock().await;
@@ -156,11 +195,12 @@ impl SingBoxProcess {
                     break;
                 }
                 let trimmed_line = line.trim();
-                log::debug!("Sing-box stdout: {}", trimmed_line);
-                
+
                 // Логируем важные сообщения
                 if trimmed_line.contains("started") || trimmed_line.contains("ready") {
-                    log::info!("Sing-box: {}", trimmed_line);
+                    log::info!("✅ Sing-box: {}", trimmed_line);
+                } else {
+                    log::debug!("Sing-box stdout: {}", trimmed_line);
                 }
 
                 let mut data = stdout_data_clone.lock().await;
@@ -170,14 +210,14 @@ impl SingBoxProcess {
             log::warn!("Sing-box stdout stream closed");
         });
 
-        // Оригинальное время ожидания инициализации - 5 секунд
-        log::info!("Waiting for sing-box process to initialize...");
-        tokio::time::sleep(tokio::time::Duration::from_secs(5)).await;
+        // УВЕЛИЧИМ время ожидания инициализации до 8 секунд для стабильности
+        log::info!("⏳ Waiting for sing-box process to initialize (8 seconds)...");
+        tokio::time::sleep(tokio::time::Duration::from_secs(8)).await;
 
         // Обновляем состояние после запуска
         {
             let mut state_guard = state.lock().await;
-            
+
             // Проверяем, работает ли процесс через системные инструменты
             let process_exists = tokio::task::spawn_blocking({
                 let pid = pid;
@@ -185,16 +225,20 @@ impl SingBoxProcess {
                     let sys = System::new_all();
                     sys.process(Pid::from(pid as usize)).is_some()
                 }
-            }).await.map_err(|e| VisheraError::ProcessError(format!("Task failed: {}", e)))?;
+            })
+            .await
+            .map_err(|e| VisheraError::ProcessError(format!("Task failed: {}", e)))?;
 
             if !process_exists {
-                *state_guard = ProcessState::Error("Process failed to start or exited immediately".to_string());
+                *state_guard = ProcessState::Error(
+                    "Process failed to start or exited immediately".to_string(),
+                );
                 let error_msg = format!("Process with PID {} does not exist after startup", pid);
                 log::error!("{}", error_msg);
                 return Err(VisheraError::ProcessError(error_msg));
             } else {
                 *state_guard = ProcessState::Running;
-                log::info!("Sing-box process is running successfully (PID: {})", pid);
+                log::info!("✅ Sing-box process is running successfully (PID: {})", pid);
             }
         }
 
@@ -212,13 +256,16 @@ impl SingBoxProcess {
         let (child, should_kill) = {
             let mut state_guard = self.state.lock().await;
             let running_guard = self.running.lock().await;
-            
-            if !*running_guard || *state_guard == ProcessState::Stopping || *state_guard == ProcessState::Stopped {
+
+            if !*running_guard
+                || *state_guard == ProcessState::Stopping
+                || *state_guard == ProcessState::Stopped
+            {
                 return Ok(());
             }
-            
+
             *state_guard = ProcessState::Stopping;
-            
+
             let mut child_guard = self.child.lock().await;
             (child_guard.take(), true)
         };
@@ -238,7 +285,9 @@ impl SingBoxProcess {
                     log::warn!("Failed to kill process via child.kill(): {}", e);
                     self.kill_with_system_tools().await;
                 } else {
-                    match tokio::time::timeout(tokio::time::Duration::from_secs(5), child.wait()).await {
+                    match tokio::time::timeout(tokio::time::Duration::from_secs(5), child.wait())
+                        .await
+                    {
                         Ok(Ok(status)) => {
                             log::info!("Process exited with status: {}", status);
                         }
@@ -271,13 +320,16 @@ impl SingBoxProcess {
         let (child, should_shutdown) = {
             let mut state_guard = self.state.lock().await;
             let running_guard = self.running.lock().await;
-            
-            if !*running_guard || *state_guard == ProcessState::Stopping || *state_guard == ProcessState::Stopped {
+
+            if !*running_guard
+                || *state_guard == ProcessState::Stopping
+                || *state_guard == ProcessState::Stopped
+            {
                 return Ok(());
             }
-            
+
             *state_guard = ProcessState::Stopping;
-            
+
             let mut child_guard = self.child.lock().await;
             (child_guard.take(), true)
         };
@@ -288,22 +340,27 @@ impl SingBoxProcess {
             if let Some(mut child) = child {
                 // Попробуем мягкое завершение сначала
                 log::debug!("Attempting graceful shutdown...");
-                
+
                 #[cfg(unix)]
                 {
                     use nix::sys::signal::{kill, Signal};
                     use nix::unistd::Pid;
-                    
+
                     if let Ok(_) = kill(Pid::from(self.pid as i32), Signal::SIGTERM) {
-                        match tokio::time::timeout(tokio::time::Duration::from_secs(3), child.wait()).await {
+                        match tokio::time::timeout(
+                            tokio::time::Duration::from_secs(3),
+                            child.wait(),
+                        )
+                        .await
+                        {
                             Ok(Ok(status)) => {
                                 log::info!("Process exited gracefully with status: {}", status);
-                                
+
                                 let mut running_guard = self.running.lock().await;
                                 let mut state_guard = self.state.lock().await;
                                 *running_guard = false;
                                 *state_guard = ProcessState::Stopped;
-                                
+
                                 return Ok(());
                             }
                             _ => {
@@ -318,7 +375,9 @@ impl SingBoxProcess {
                     log::warn!("Failed to kill process via child.kill(): {}", e);
                     self.kill_with_system_tools().await;
                 } else {
-                    match tokio::time::timeout(tokio::time::Duration::from_secs(5), child.wait()).await {
+                    match tokio::time::timeout(tokio::time::Duration::from_secs(5), child.wait())
+                        .await
+                    {
                         Ok(Ok(status)) => {
                             log::info!("Process killed successfully, status: {}", status);
                         }
@@ -346,7 +405,7 @@ impl SingBoxProcess {
 
     async fn kill_with_system_tools(&self) {
         let pid = self.pid;
-        
+
         // Выносим тяжелые системные операции в blocking task
         let sys_kill_result = tokio::task::spawn_blocking(move || {
             let sys = System::new_all();
@@ -362,7 +421,8 @@ impl SingBoxProcess {
             } else {
                 false
             }
-        }).await;
+        })
+        .await;
 
         if let Ok(true) = sys_kill_result {
             log::info!("Process killed via system tools");
@@ -390,11 +450,11 @@ impl SingBoxProcess {
                 }
             }
         }
-        
+
         #[cfg(not(windows))]
         {
             let pid_str = pid.to_string();
-            
+
             // Сначала убиваем дочерние процессы
             let _ = tokio::process::Command::new("pkill")
                 .arg("-P")
@@ -436,12 +496,13 @@ impl SingBoxProcess {
                 if pid == 0 {
                     return false;
                 }
-                
+
                 let system_check = tokio::task::spawn_blocking(move || {
                     let sys = System::new_all();
                     sys.process(Pid::from(pid as usize)).is_some()
-                }).await;
-                
+                })
+                .await;
+
                 system_check.unwrap_or(false)
             }
             _ => false,
