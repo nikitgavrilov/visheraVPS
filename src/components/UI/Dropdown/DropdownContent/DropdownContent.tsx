@@ -1,4 +1,3 @@
-// components/UI/Dropdown/DropdownContent/DropdownContent.tsx
 import { ISelectableItem } from "../../../../types/ISelectableItem"
 import styles from "./DropdownContent.module.scss"
 import { memo } from "react"

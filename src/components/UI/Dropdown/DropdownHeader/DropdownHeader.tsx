@@ -1,4 +1,3 @@
-// components/UI/Dropdown/DropdownHeader/DropdownHeader.tsx
 import React, { Dispatch, SetStateAction } from "react"
 import styles from "./DropdownHeader.module.scss"
 import Arrow from "../../../../icons/arrows/Arrow"

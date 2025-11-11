@@ -1,4 +1,4 @@
-import React from "react"
+import React, { useCallback } from "react"
 import styles from "./ToggleSwitcher.module.scss"
 
 interface ToggleSwitcherProps {
@@ -18,11 +18,23 @@ const ToggleSwitcher: React.FC<ToggleSwitcherProps> = ({
   onToggle,
   disabled = false,
 }) => {
-  const handleClick = () => {
+  const handleClick = useCallback(() => {
     if (!disabled) {
       onToggle(!isActive)
     }
-  }
+  }, [disabled, isActive, onToggle])
+
+  const handleKeyDown = useCallback(
+    (e: React.KeyboardEvent) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault()
+        if (!disabled) {
+          onToggle(!isActive)
+        }
+      }
+    },
+    [disabled, isActive, onToggle]
+  )
 
   return (
     <div className={styles.field}>
@@ -33,9 +45,14 @@ const ToggleSwitcher: React.FC<ToggleSwitcherProps> = ({
       </div>
       <div
         onClick={handleClick}
+        onKeyDown={handleKeyDown}
         className={`${styles.switcher} ${isActive ? styles.active : ""} ${
           disabled ? styles.disabled : ""
         }`}
+        tabIndex={disabled ? -1 : 0}
+        role="switch"
+        aria-checked={isActive}
+        aria-label={`${title} - ${isActive ? "enabled" : "disabled"}`}
       >
         <div className={styles.circle} />
       </div>

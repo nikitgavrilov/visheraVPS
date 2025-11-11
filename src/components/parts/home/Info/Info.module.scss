@@ -14,17 +14,34 @@
   &:hover {
     background-color: var(--hovered-bg-color);
   }
+}
 
-  > * {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+.field {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
 
-    p.green {
-      color: #2da355;
-    }
-    .red {
-      color: #ff4545;
-    }
-  }
+.green {
+  color: #2da355;
+}
+
+.red {
+  color: #ff4545;
+}
+
+.cross,
+.loading,
+.error {
+  margin: 0;
+  font-weight: 500;
+}
+
+.error {
+  color: #ff4545;
+}
+
+.loading {
+  color: var(--text-color);
+  opacity: 0.7;
 }

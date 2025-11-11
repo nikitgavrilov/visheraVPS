@@ -1,10 +1,9 @@
-// Navigation.tsx
-import React from "react"
+import React, { useCallback } from "react"
+import { useNavigate } from "react-router-dom"
+import { useTranslation } from "react-i18next"
 import styles from "./Navigation.module.scss"
 import Arrow from "../../../icons/arrows/Arrow"
 import DoneArrow from "../../../icons/arrows/DoneArrow"
-import { useNavigate } from "react-router-dom"
-import { useTranslation } from "react-i18next"
 import LoadingSpinner from "../LoadingSpinner/LoadingSpinner"
 
 interface NavigationProps {
@@ -15,34 +14,43 @@ interface NavigationProps {
 
 const Navigation: React.FC<NavigationProps> = ({ title, onDone, disabled = false }) => {
   const navigate = useNavigate()
+  const { t } = useTranslation()
 
-  const goBack = () => {
+  const goBack = useCallback(() => {
     navigate(-1)
-  }
+  }, [navigate])
 
-  const handleDoneClick = () => {
+  const handleDoneClick = useCallback(() => {
     if (!disabled) {
       onDone()
     }
-  }
-
-  const { t } = useTranslation()
+  }, [disabled, onDone])
 
   return (
     <nav className={styles.nav}>
-      <div
+      <button
         className={styles.back}
         onClick={goBack}
+        type="button"
+        aria-label={t("back")}
       >
-        <div className={styles.arrow}>
+        <div
+          className={styles.arrow}
+          aria-hidden="true"
+        >
           <Arrow />
         </div>
         <p>{t("back")}</p>
-      </div>
-      <h2 className={styles.title}>{title}</h2>
-      <div
+      </button>
+
+      <h1 className={styles.title}>{title}</h1>
+
+      <button
         className={`${styles.done} ${disabled ? styles.disabled : ""}`}
         onClick={handleDoneClick}
+        disabled={disabled}
+        type="button"
+        aria-label={t("done")}
       >
         {disabled ? (
           <LoadingSpinner
@@ -52,7 +60,7 @@ const Navigation: React.FC<NavigationProps> = ({ title, onDone, disabled = false
         ) : (
           <DoneArrow />
         )}
-      </div>
+      </button>
     </nav>
   )
 }

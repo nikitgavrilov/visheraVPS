@@ -1,5 +1,4 @@
-// components/parts/rule-settings/CustomRule/CustomRule.tsx
-import React, { ChangeEvent, FormEvent } from "react"
+import React, { ChangeEvent, FormEvent, useCallback } from "react"
 import styles from "./CustomRule.module.scss"
 import ToggleSwitcher from "../../../UI/ToggleSwitcher/ToggleSwitcher"
 import { IRule } from "../../../../types/IRule"
@@ -27,27 +26,35 @@ const CustomRule: React.FC<CustomRuleProps> = ({
 }) => {
   const { t } = useTranslation()
 
-  const handleFormSubmit = (e: FormEvent) => {
-    e.preventDefault()
-    console.log("Form data:", data)
-    console.log(
-      "Active processes:",
-      processes.filter(p => p.isEnabled)
-    )
-    console.log("Rule configuration active:", isRuleConfigurationActive)
-  }
+  const handleFormSubmit = useCallback(
+    (e: FormEvent) => {
+      e.preventDefault()
+      console.log("Form data:", data)
+      console.log(
+        "Active processes:",
+        processes.filter(p => p.isEnabled)
+      )
+      console.log("Rule configuration active:", isRuleConfigurationActive)
+    },
+    [data, processes, isRuleConfigurationActive]
+  )
 
-  // Обновляем обработчик для textarea
-  const handleTextAreaChange = (field: keyof IRule) => (e: ChangeEvent<HTMLTextAreaElement>) => {
-    onDataChange({ ...data, [field]: e.target.value })
-  }
+  const handleTextAreaChange = useCallback(
+    (field: keyof IRule) => (e: ChangeEvent<HTMLTextAreaElement>) => {
+      onDataChange({ ...data, [field]: e.target.value })
+    },
+    [data, onDataChange]
+  )
 
-  const handleProcessToggle = (id: string | number, isEnabled: boolean) => {
-    const updatedProcesses = processes.map(process =>
-      process.id === id ? { ...process, isEnabled } : process
-    )
-    onProcessesChange(updatedProcesses)
-  }
+  const handleProcessToggle = useCallback(
+    (id: string | number, isEnabled: boolean) => {
+      const updatedProcesses = processes.map(process =>
+        process.id === id ? { ...process, isEnabled } : process
+      )
+      onProcessesChange(updatedProcesses)
+    },
+    [processes, onProcessesChange]
+  )
 
   return (
     <form

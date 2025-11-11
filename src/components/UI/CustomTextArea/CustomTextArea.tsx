@@ -1,4 +1,3 @@
-// components/UI/CustomTextArea/CustomTextArea.tsx
 import React, { ChangeEvent, KeyboardEvent } from "react"
 import styles from "./CustomTextArea.module.scss"
 
@@ -20,12 +19,10 @@ const CustomTextArea: React.FC<CustomTextAreaProps> = ({
   rows = 4,
 }) => {
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    // SHIFT + ENTER - добавляет новую строку
     if (e.key === "Enter" && e.shiftKey) {
-      return // Позволяем стандартное поведение (добавление новой строки)
+      return
     }
 
-    // ENTER без SHIFT - предотвращаем отправку формы
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault()
     }
@@ -43,8 +40,16 @@ const CustomTextArea: React.FC<CustomTextAreaProps> = ({
         disabled={disabled}
         onKeyDown={handleKeyDown}
         rows={rows}
+        aria-invalid={!!error}
       />
-      {error && <span className={styles.errorMessage}>{error}</span>}
+      {error && (
+        <span
+          className={styles.errorMessage}
+          role="alert"
+        >
+          {error}
+        </span>
+      )}
     </div>
   )
 }

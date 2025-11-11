@@ -1,5 +1,4 @@
-// pages/rule-settings/RuleSettings.tsx
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useCallback } from "react"
 import Navigation from "../../components/UI/Navigation/Navigation"
 import CustomRule from "../../components/parts/rule-settings/CustomRule/CustomRule"
 import {
@@ -20,63 +19,64 @@ const RuleSettings: React.FC = () => {
   const navigate = useNavigate()
   const { t } = useTranslation()
 
+  // Загрузка данных из localStorage
   useEffect(() => {
-    try {
-      const savedData = localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.DATA)
-      if (savedData) {
-        const parsedData = JSON.parse(savedData)
-
-        // Мигрируем старые данные с запятыми на новые строки
-        const migratedData = {
-          ...parsedData,
-          processName: migrateCommaToNewLine(parsedData.processName || ""),
-          domainName: migrateCommaToNewLine(parsedData.domainName || ""),
-          IPCidr: migrateCommaToNewLine(parsedData.IPCidr || ""),
+    const loadSavedData = () => {
+      try {
+        const savedData = localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.DATA)
+        if (savedData) {
+          const parsedData = JSON.parse(savedData)
+          const migratedData = {
+            ...parsedData,
+            processName: migrateCommaToNewLine(parsedData.processName || ""),
+            domainName: migrateCommaToNewLine(parsedData.domainName || ""),
+            IPCidr: migrateCommaToNewLine(parsedData.IPCidr || ""),
+          }
+          setTempData(migratedData)
         }
 
-        setTempData(migratedData)
-      }
+        const savedProcesses = localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.PROCESSES)
+        if (savedProcesses) {
+          const processesState: { id: string | number; isEnabled: boolean }[] =
+            JSON.parse(savedProcesses)
+          const savedMap = new Map(processesState.map(p => [p.id, p.isEnabled]))
 
-      const savedProcesses = localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.PROCESSES)
-      if (savedProcesses) {
-        const processesState: { id: string | number; isEnabled: boolean }[] =
-          JSON.parse(savedProcesses)
-        const savedMap = new Map(processesState.map(p => [p.id, p.isEnabled]))
-
-        // Создаем процессы с состоянием и ruleName
-        const processesWithState = DEFAULT_PROCESSES.map(item => ({
-          ...item,
-          isEnabled: savedMap.has(item.id) ? savedMap.get(item.id)! : false,
-        }))
-        setTempProcesses(processesWithState)
-      } else {
-        // Инициализируем процессы с ruleName
-        setTempProcesses(
-          DEFAULT_PROCESSES.map(item => ({
+          const processesWithState = DEFAULT_PROCESSES.map(item => ({
             ...item,
-            isEnabled: false,
+            isEnabled: savedMap.has(item.id) ? savedMap.get(item.id)! : false,
           }))
-        )
+          setTempProcesses(processesWithState)
+        } else {
+          setTempProcesses(
+            DEFAULT_PROCESSES.map(item => ({
+              ...item,
+              isEnabled: false,
+            }))
+          )
+        }
+
+        const savedActive = localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.ACTIVE)
+        setTempIsRuleConfigurationActive(savedActive === "true")
+      } catch (error) {
+        console.error("Error loading initial data:", error)
       }
-      const savedActive = localStorage.getItem(CUSTOM_RULE_STORAGE_KEYS.ACTIVE)
-      setTempIsRuleConfigurationActive(savedActive === "true")
-    } catch (error) {
-      console.error("Error loading initial data:", error)
     }
+
+    loadSavedData()
   }, [])
 
-  const handleDone = () => {
+  const handleDone = useCallback(() => {
     try {
       localStorage.setItem(CUSTOM_RULE_STORAGE_KEYS.DATA, JSON.stringify(tempData))
       localStorage.setItem(
         CUSTOM_RULE_STORAGE_KEYS.ACTIVE,
         JSON.stringify(tempIsRuleConfigurationActive)
       )
+
       const processesToSave = tempProcesses.map(({ id, isEnabled }) => ({ id, isEnabled }))
       localStorage.setItem(CUSTOM_RULE_STORAGE_KEYS.PROCESSES, JSON.stringify(processesToSave))
 
       const activeProcesses = tempProcesses.filter(process => process.isEnabled)
-
       const allData = {
         ruleConfiguration: {
           isActive: tempIsRuleConfigurationActive,
@@ -89,12 +89,13 @@ const RuleSettings: React.FC = () => {
         ruleData: tempData,
         timestamp: new Date().toISOString(),
       }
+
       console.log("Collected Rule Settings Data:", allData)
       navigate("/")
     } catch (error) {
       console.error("Error saving rule settings data:", error)
     }
-  }
+  }, [tempData, tempProcesses, tempIsRuleConfigurationActive, navigate])
 
   return (
     <main>

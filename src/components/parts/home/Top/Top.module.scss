@@ -1,8 +1,26 @@
 .top {
   display: flex;
   justify-content: space-between;
+  align-items: center;
+}
 
-  > * {
-    cursor: pointer;
+.settings,
+.telegram {
+  cursor: pointer;
+
+  &:hover {
+    opacity: 0.8;
+  }
+}
+
+.telegramButton {
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+
+  &:focus {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
   }
 }

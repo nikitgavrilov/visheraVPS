@@ -1,74 +1,90 @@
-// hooks/tauri/useConnection.ts
-import { useState } from "react"
+import { useState, useCallback } from "react"
 import { connect, disconnect, VisheraStatus } from "../../config/tauri.commands.config"
+
+type ConnectionError = string | null
+
+const isAlreadyStoppedError = (error: string): boolean => {
+  return error.includes("Vishera is not running") || error.includes("not running")
+}
+
+const validateUri = (uri: string): void => {
+  if (!uri || uri.trim() === "") {
+    throw new Error("URI cannot be empty")
+  }
+
+  if (!uri.startsWith("vless://")) {
+    throw new Error('Invalid URI format. URI must start with "vless://"')
+  }
+}
 
 export const useConnection = () => {
   const [connecting, setConnecting] = useState(false)
   const [disconnecting, setDisconnecting] = useState(false)
-  const [connectionError, setConnectionError] = useState<string | null>(null)
+  const [connectionError, setConnectionError] = useState<ConnectionError>(null)
 
-  const handleConnect = async (uri: string, mode: "rule" | "global" | "custom") => {
-    try {
-      setConnecting(true)
-      setConnectionError(null)
+  const handleConnect = useCallback(
+    async (uri: string, mode: "rule" | "global" | "custom"): Promise<VisheraStatus> => {
+      try {
+        setConnecting(true)
+        setConnectionError(null)
 
-      console.log("🔄 [useConnection] Attempting to connect:", { uri, mode })
+        console.log("🔄 [useConnection] Attempting to connect:", {
+          uri: `${uri.substring(0, 50)}...`,
+          mode,
+        })
 
-      // Валидация URI перед подключением
-      if (!uri || uri.trim() === "") {
-        throw new Error("URI cannot be empty")
+        validateUri(uri)
+
+        const result = await connect(uri, mode)
+        console.log("✅ [useConnection] Connect result:", result)
+
+        return result
+      } catch (err) {
+        const error = err instanceof Error ? err.message : "Connection failed"
+        console.error("❌ [useConnection] Connect error:", err)
+        setConnectionError(error)
+        throw err
+      } finally {
+        setConnecting(false)
       }
+    },
+    []
+  )
 
-      if (!uri.startsWith("vless://")) {
-        throw new Error("Invalid URI format. URI must start with 'vless://'")
-      }
-
-      const result: VisheraStatus = await connect(uri, mode)
-      console.log("✅ [useConnection] Connect result:", result)
-
-      return result
-    } catch (err) {
-      const error = err instanceof Error ? err.message : "Connection failed"
-      console.error("❌ [useConnection] Connect error:", err)
-      setConnectionError(error)
-      throw err
-    } finally {
-      setConnecting(false)
-    }
-  }
-
-  const handleDisconnect = async () => {
+  const handleDisconnect = useCallback(async (): Promise<VisheraStatus> => {
     try {
       setDisconnecting(true)
       console.log("🔄 [useConnection] Attempting to disconnect")
 
-      const result: VisheraStatus = await disconnect()
+      const result = await disconnect()
       console.log("✅ [useConnection] Disconnect result:", result)
 
       return result
     } catch (err) {
       const error = err instanceof Error ? err.message : "Disconnect failed"
       console.error("❌ [useConnection] Disconnect error:", err)
-      
-      // ИГНОРИРУЕМ ошибку "Vishera is not running" - это нормальная ситуация
-      if (error.includes("Vishera is not running") || error.includes("not running")) {
+
+      if (isAlreadyStoppedError(error)) {
         console.log("ℹ️ [useConnection] Vishera already stopped, ignoring error")
-        // Возвращаем фиктивный статус "отключено"
         return {
           running: false,
           connected: false,
           pid: undefined,
           interface: undefined,
-          diagnostics: "Already disconnected"
+          diagnostics: "Already disconnected",
         } as VisheraStatus
       }
-      
+
       setConnectionError(error)
       throw err
     } finally {
       setDisconnecting(false)
     }
-  }
+  }, [])
+
+  const clearError = useCallback(() => {
+    setConnectionError(null)
+  }, [])
 
   return {
     connecting,
@@ -76,6 +92,6 @@ export const useConnection = () => {
     connectionError,
     connect: handleConnect,
     disconnect: handleDisconnect,
-    clearError: () => setConnectionError(null),
+    clearError,
   }
 }

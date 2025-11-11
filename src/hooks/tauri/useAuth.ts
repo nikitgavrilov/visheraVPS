@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import {
   authenticateUser,
   getUserSession,
@@ -17,7 +17,7 @@ export const useAuth = () => {
     loadUserSession()
   }, [])
 
-  const loadUserSession = async () => {
+  const loadUserSession = useCallback(async () => {
     try {
       setLoading(true)
       const session = await getUserSession()
@@ -27,9 +27,9 @@ export const useAuth = () => {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
-  const login = async (userKey: string) => {
+  const login = useCallback(async (userKey: string) => {
     try {
       setLoading(true)
       setAuthError(null)
@@ -43,9 +43,9 @@ export const useAuth = () => {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     try {
       await logoutUser()
       setUser(null)
@@ -54,9 +54,9 @@ export const useAuth = () => {
       setAuthError(error)
       throw err
     }
-  }
+  }, [])
 
-  const validate = async () => {
+  const validate = useCallback(async () => {
     try {
       const session = await validateSession()
       setUser(session)
@@ -65,7 +65,11 @@ export const useAuth = () => {
       setUser(null)
       throw err
     }
-  }
+  }, [])
+
+  const clearError = useCallback(() => {
+    setAuthError(null)
+  }, [])
 
   return {
     user,
@@ -75,6 +79,6 @@ export const useAuth = () => {
     login,
     logout,
     validate,
-    clearError: () => setAuthError(null),
+    clearError,
   }
 }

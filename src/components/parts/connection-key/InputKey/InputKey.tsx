@@ -1,4 +1,3 @@
-// InputKey.tsx
 import React, { ChangeEvent } from "react"
 import CustomInput from "../../../UI/CustomInput/CustomInput"
 

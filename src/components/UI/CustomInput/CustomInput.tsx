@@ -1,4 +1,3 @@
-// CustomInput.tsx:
 import React, { ChangeEvent } from "react"
 import styles from "./CustomInput.module.scss"
 
@@ -30,8 +29,16 @@ const CustomInput: React.FC<CustomInputProps> = ({
         value={value}
         onChange={onChange}
         disabled={disabled}
+        aria-invalid={!!error}
       />
-      {error && <span className={styles.errorMessage}>{error}</span>}
+      {error && (
+        <span
+          className={styles.errorMessage}
+          role="alert"
+        >
+          {error}
+        </span>
+      )}
     </div>
   )
 }

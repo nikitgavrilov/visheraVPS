@@ -1,5 +1,4 @@
-// ConnectionKey.tsx
-import React, { useState, useEffect } from "react"
+import React, { useState, useEffect, useCallback } from "react"
 import Navigation from "../../components/UI/Navigation/Navigation"
 import InputKey from "../../components/parts/connection-key/InputKey/InputKey"
 import { useNavigate } from "react-router-dom"
@@ -12,7 +11,7 @@ const ConnectionKey: React.FC = () => {
   const [storedKey, setStoredKey] = useLocalStorageState<string>("connectionKey", "")
   const [tempKey, setTempKey] = useState<string>(storedKey)
   const [error, setError] = useState<string>("")
-  const [isLoggingOut, setIsLoggingOut] = useState(false) // Локальное состояние для выхода
+  const [isLoggingOut, setIsLoggingOut] = useState(false)
   const navigate = useNavigate()
   const { t } = useTranslation()
 
@@ -33,7 +32,7 @@ const ConnectionKey: React.FC = () => {
     autoLogin()
   }, [storedKey, user, login, setStoredKey])
 
-  const handleDone = async () => {
+  const handleDone = useCallback(async () => {
     if (!tempKey.trim()) {
       setError("Вы пытаетесь отправить пустую строку")
       return
@@ -46,11 +45,11 @@ const ConnectionKey: React.FC = () => {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed")
     }
-  }
+  }, [tempKey, login, setStoredKey, navigate])
 
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     try {
-      setIsLoggingOut(true) // Устанавливаем состояние "выход выполняется"
+      setIsLoggingOut(true)
       await logout()
       setStoredKey("")
       setTempKey("")
@@ -58,16 +57,19 @@ const ConnectionKey: React.FC = () => {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Logout failed")
     } finally {
-      setIsLoggingOut(false) // Сбрасываем состояние независимо от результата
+      setIsLoggingOut(false)
     }
-  }
+  }, [logout, setStoredKey])
 
-  const handleChange = (item: string) => {
-    setTempKey(item)
-    if (error && item.trim()) {
-      setError("")
-    }
-  }
+  const handleChange = useCallback(
+    (item: string) => {
+      setTempKey(item)
+      if (error && item.trim()) {
+        setError("")
+      }
+    },
+    [error]
+  )
 
   return (
     <main>
@@ -83,7 +85,6 @@ const ConnectionKey: React.FC = () => {
         disabled={authLoading}
       />
 
-      {/* Кнопка выхода */}
       {user && (
         <div className={styles.logoutSection}>
           <button
