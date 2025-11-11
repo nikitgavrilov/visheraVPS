@@ -1,4 +1,3 @@
-// config/rule.settings.config.ts
 import { IRule } from "../types/IRule"
 import { IToggleItem } from "../types/IToggleItem"
 import TwitchIcon from "../icons/general/TwitchIcon"

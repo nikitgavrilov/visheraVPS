@@ -21,6 +21,7 @@ const Home: React.FC = () => {
     isDisabled,
     handlePowerToggle,
     status,
+    isReconnecting,
   } = useHomeConnection(currentRegime)
 
   const { servers, loading: serversLoading, isEmpty, isUnauthorized } = useServers()
@@ -45,6 +46,7 @@ const Home: React.FC = () => {
         isConnecting={isConnecting}
         onPowerToggle={handlePowerToggle}
         disabled={isDisabled}
+        isReconnecting={isReconnecting}
       />
       <Regimes
         currentRegime={currentRegime}

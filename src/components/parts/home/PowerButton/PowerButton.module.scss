@@ -9,11 +9,10 @@
     cursor: pointer;
     width: 100px;
     height: 100px;
-    border-radius: 50%;
+    border-radius: 100px;
     background-color: var(--bg-color);
     transition: all 0.3s ease;
     box-shadow: 0 0 10px 0 rgba(0, 0, 0, 0.59);
-    border: none;
 
     display: flex;
     justify-content: center;
@@ -46,7 +45,7 @@
         fill: #ffffff;
       }
 
-      &:hover {
+      &:hover:not(.disabled) {
         background-color: #45a049;
         box-shadow: 0 0 25px 0 #2da355;
       }
@@ -62,8 +61,23 @@
         fill: #ffffff;
       }
 
-      &:hover {
+      &:hover:not(.disabled) {
         background-color: #e68900;
+      }
+    }
+
+    // Состояние реконнекта
+    &.reconnecting {
+      background-color: #2196f3;
+      box-shadow: 0 0 20px 0 #2196f3;
+      animation: pulse 1s infinite;
+
+      .icon svg path {
+        fill: #ffffff;
+      }
+
+      &:hover:not(.disabled) {
+        background-color: #1e88e5;
       }
     }
 
@@ -85,6 +99,13 @@
     color: #ff9800;
     font-size: 14px;
     animation: pulse 1.5s infinite;
+  }
+
+  .disabledText {
+    margin-top: 10px;
+    color: #666;
+    font-size: 12px;
+    font-style: italic;
   }
 }
 
