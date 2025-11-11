@@ -47,11 +47,14 @@ export const useAuth = () => {
 
   const logout = useCallback(async () => {
     try {
+      console.log("🚪 [useAuth] Starting logout process")
       await logoutUser()
       setUser(null)
+      console.log("✅ [useAuth] Logout completed successfully")
     } catch (err) {
       const error = err instanceof Error ? err.message : "Logout failed"
       setAuthError(error)
+      console.error("❌ [useAuth] Logout failed:", err)
       throw err
     }
   }, [])

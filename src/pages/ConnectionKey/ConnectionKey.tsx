@@ -5,6 +5,8 @@ import { useNavigate } from "react-router-dom"
 import useLocalStorageState from "../../hooks/useLocalStorage"
 import { useTranslation } from "react-i18next"
 import { useAuth } from "../../hooks/tauri/useAuth"
+import { useConnection } from "../../hooks/tauri/useConnection"
+import { useAppStatus } from "../../hooks/tauri/useAppStatus"
 import styles from "./ConnectionKey.module.scss"
 
 const ConnectionKey: React.FC = () => {
@@ -16,7 +18,10 @@ const ConnectionKey: React.FC = () => {
   const { t } = useTranslation()
 
   const { login, logout, user, loading: authLoading } = useAuth()
+  const { disconnect } = useConnection()
+  const { status } = useAppStatus()
 
+  // Автоматический логин при наличии сохраненного ключа
   useEffect(() => {
     const autoLogin = async () => {
       if (storedKey && storedKey.trim() && !user) {
@@ -50,16 +55,25 @@ const ConnectionKey: React.FC = () => {
   const handleLogout = useCallback(async () => {
     try {
       setIsLoggingOut(true)
+
+      // Если есть активное подключение, сначала отключаемся
+      if (status?.connected) {
+        console.log("🔌 Disconnecting before logout...")
+        await disconnect()
+      }
+
       await logout()
       setStoredKey("")
       setTempKey("")
       setError("")
+      console.log("✅ Logout completed successfully")
     } catch (err) {
+      console.error("❌ Logout failed:", err)
       setError(err instanceof Error ? err.message : "Logout failed")
     } finally {
       setIsLoggingOut(false)
     }
-  }, [logout, setStoredKey])
+  }, [logout, disconnect, status, setStoredKey])
 
   const handleChange = useCallback(
     (item: string) => {
@@ -70,6 +84,9 @@ const ConnectionKey: React.FC = () => {
     },
     [error]
   )
+
+  // Определяем, нужно ли показывать кнопку logout
+  const shouldShowLogout = user && storedKey && storedKey.trim()
 
   return (
     <main>
@@ -85,7 +102,8 @@ const ConnectionKey: React.FC = () => {
         disabled={authLoading}
       />
 
-      {user && (
+      {/* Кнопка выхода - показываем только когда пользователь аутентифицирован И есть сохраненный ключ */}
+      {shouldShowLogout && (
         <div className={styles.logoutSection}>
           <button
             className={styles.logoutButton}
