@@ -41,6 +41,21 @@ pub enum VisheraError {
     #[error("Subscription expired")]
     SubscriptionExpired,
 
+    #[error("Configuration error: {0}")]
+    ConfigError(String),
+    
+    #[error("Cryptographic error: {0}")]
+    CryptoError(String),
+    
+    #[error("Resource busy: {0}")]
+    ResourceBusy(String),
+    
+    #[error("Permission denied: {0}")]
+    PermissionDenied(String),
+
     #[error("Other error: {0}")]
     Other(String),
 }
+
+// Удаляем конфликтующую имплементацию From<std::io::Error>
+// так как уже есть #[from] std::io::Error для IoError

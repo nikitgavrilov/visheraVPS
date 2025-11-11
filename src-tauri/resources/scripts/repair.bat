@@ -1,0 +1,20 @@
+@echo off
+echo [Vishera] Repair Tool
+echo =====================
+
+echo Stopping Vishera processes...
+taskkill /F /IM "Vishera.exe" >nul 2>&1
+taskkill /F /IM "sing-box.exe" >nul 2>&1
+
+echo Recreating firewall rules...
+netsh advfirewall firewall delete rule name="Vishera" >nul 2>&1
+netsh advfirewall firewall delete rule name="SingBox" >nul 2>&1
+
+netsh advfirewall firewall add rule name="Vishera" dir=in action=allow program="%~dp0..\..\Vishera.exe" enable=yes >nul
+netsh advfirewall firewall add rule name="Vishera" dir=out action=allow program="%~dp0..\..\Vishera.exe" enable=yes >nul
+netsh advfirewall firewall add rule name="SingBox" dir=in action=allow program="%~dp0..\..\sing-box.exe" enable=yes >nul
+netsh advfirewall firewall add rule name="SingBox" dir=out action=allow program="%~dp0..\..\sing-box.exe" enable=yes >nul
+
+echo Repair completed!
+echo Please restart the application.
+timeout /t 5 >nul

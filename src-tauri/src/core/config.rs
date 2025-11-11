@@ -14,6 +14,25 @@ pub const ALLOWED_RULE_FILES: &[&str] = &[
     "streaming_rules.json",
 ];
 
+// Статические строки для fallback конфигурации
+static FALLBACK_DIRECT_SERVERS: &[&str] = &[
+    "udp://223.5.5.5",
+    "udp://223.6.6.6",
+    "udp://1.1.1.1",
+    "udp://1.0.0.1",
+    "udp://8.8.8.8",
+    "udp://8.8.4.4",
+];
+
+static FALLBACK_PROXY_SERVERS: &[&str] = &[
+    "tls://1.1.1.1",
+    "tls://1.0.0.1",
+    "https://dns.cloudflare.com/dns-query",
+    "tls://8.8.8.8",
+    "tls://8.8.4.4",
+    "https://dns.google/dns-query",
+];
+
 #[derive(Clone, Copy, PartialEq, Debug, Deserialize, Serialize)]
 pub enum RoutingMode {
     Global,
@@ -264,83 +283,49 @@ impl VisheraConfig {
     }
 
     fn generate_dynamic_dns_config(&self, dns_config: &serde_json::Value) -> serde_json::Value {
-        let direct_servers: Vec<String> = dns_config["direct_addresses"]
+        // Используем срезы строк вместо создания новых
+        let direct_servers: Vec<&str> = dns_config["direct_addresses"]
             .as_array()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_else(|| {
-                vec![
-                    "udp://223.5.5.5".to_string(),
-                    "udp://223.6.6.6".to_string(),
-                    "udp://1.1.1.1".to_string(),
-                    "udp://1.0.0.1".to_string(),
-                    "udp://8.8.8.8".to_string(),
-                    "udp://8.8.4.4".to_string(),
-                ]
-            });
+            .map(|arr| arr.iter().filter_map(|v| v.as_str()).take(6).collect())
+            .unwrap_or_else(|| FALLBACK_DIRECT_SERVERS[..6].to_vec());
 
-        let proxy_servers: Vec<String> = dns_config["proxy_addresses"]
+        let proxy_servers: Vec<&str> = dns_config["proxy_addresses"]
             .as_array()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.as_str().map(String::from))
-                    .collect()
-            })
-            .unwrap_or_else(|| {
-                vec![
-                    "tls://1.1.1.1".to_string(),
-                    "tls://1.0.0.1".to_string(),
-                    "https://dns.cloudflare.com/dns-query".to_string(),
-                    "tls://8.8.8.8".to_string(),
-                    "tls://8.8.4.4".to_string(),
-                    "https://dns.google/dns-query".to_string(),
-                ]
-            });
+            .map(|arr| arr.iter().filter_map(|v| v.as_str()).take(6).collect())
+            .unwrap_or_else(|| FALLBACK_PROXY_SERVERS[..6].to_vec());
 
-        let mut servers = Vec::new();
-
-        // Создаем 6 proxy DNS серверов (только TLS/HTTPS)
-        for (i, server) in proxy_servers.iter().enumerate() {
-            if i < 6 {
-                servers.push(serde_json::json!({
+        let servers: Vec<serde_json::Value> = proxy_servers
+            .iter()
+            .enumerate()
+            .map(|(i, &server)| {
+                serde_json::json!({
                     "tag": format!("proxy-dns-{}", i),
                     "address": server,
                     "detour": "proxy"
-                }));
-            }
-        }
-
-        // Создаем 6 direct DNS серверов (любые протоколы)
-        for (i, server) in direct_servers.iter().enumerate() {
-            if i < 6 {
-                servers.push(serde_json::json!({
+                })
+            })
+            .chain(direct_servers.iter().enumerate().map(|(i, &server)| {
+                serde_json::json!({
                     "tag": format!("direct-dns-{}", i),
                     "address": server
-                }));
-            }
-        }
+                })
+            }))
+            .collect();
 
-        // Создаем правила для ВСЕХ серверов каждого типа
-        let mut rules = Vec::new();
-
-        // Правила для proxy трафика - используем все 6 proxy серверов
-        for i in 0..6 {
-            rules.push(serde_json::json!({
-                "outbound": "proxy",
-                "server": format!("proxy-dns-{}", i)
-            }));
-        }
-
-        // Правила для direct трафика - используем все 6 direct серверов
-        for i in 0..6 {
-            rules.push(serde_json::json!({
-                "outbound": "direct",
-                "server": format!("direct-dns-{}", i)
-            }));
-        }
+        let rules: Vec<serde_json::Value> = (0..6)
+            .map(|i| {
+                serde_json::json!({
+                    "outbound": "proxy",
+                    "server": format!("proxy-dns-{}", i)
+                })
+            })
+            .chain((0..6).map(|i| {
+                serde_json::json!({
+                    "outbound": "direct",
+                    "server": format!("direct-dns-{}", i)
+                })
+            }))
+            .collect();
 
         serde_json::json!({
             "servers": servers,
@@ -355,44 +340,34 @@ impl VisheraConfig {
 
     fn generate_fallback_dns_config(&self) -> serde_json::Value {
         let servers = vec![
-            // 6 proxy DNS серверов (ТОЛЬКО TLS/HTTPS)
+            // Локальные DNS серверы для большей стабильности
+            serde_json::json!({ "tag": "local-dns-0", "address": "udp://1.1.1.1" }),
+            serde_json::json!({ "tag": "local-dns-1", "address": "udp://1.0.0.1" }),
+            serde_json::json!({ "tag": "local-dns-2", "address": "udp://8.8.8.8" }),
+            serde_json::json!({ "tag": "local-dns-3", "address": "udp://8.8.4.4" }),
+            serde_json::json!({ "tag": "local-dns-4", "address": "udp://9.9.9.9" }),
+            serde_json::json!({ "tag": "local-dns-5", "address": "udp://149.112.112.112" }),
+            // Резервные DNS через proxy
             serde_json::json!({ "tag": "proxy-dns-0", "address": "tls://1.1.1.1", "detour": "proxy" }),
             serde_json::json!({ "tag": "proxy-dns-1", "address": "https://dns.cloudflare.com/dns-query", "detour": "proxy" }),
             serde_json::json!({ "tag": "proxy-dns-2", "address": "tls://8.8.8.8", "detour": "proxy" }),
-            serde_json::json!({ "tag": "proxy-dns-3", "address": "tls://1.0.0.1", "detour": "proxy" }),
-            serde_json::json!({ "tag": "proxy-dns-4", "address": "https://dns.google/dns-query", "detour": "proxy" }),
-            serde_json::json!({ "tag": "proxy-dns-5", "address": "tls://9.9.9.9", "detour": "proxy" }),
-            // 6 direct DNS серверов (любые протоколы)
-            serde_json::json!({ "tag": "direct-dns-0", "address": "udp://223.5.5.5" }),
-            serde_json::json!({ "tag": "direct-dns-1", "address": "udp://223.6.6.6" }),
-            serde_json::json!({ "tag": "direct-dns-2", "address": "udp://1.1.1.1" }),
-            serde_json::json!({ "tag": "direct-dns-3", "address": "udp://1.0.0.1" }),
-            serde_json::json!({ "tag": "direct-dns-4", "address": "udp://8.8.8.8" }),
-            serde_json::json!({ "tag": "direct-dns-5", "address": "udp://8.8.4.4" }),
         ];
 
-        let mut rules = Vec::new();
-
-        // Правила для ВСЕХ 6 proxy серверов
-        for i in 0..6 {
-            rules.push(serde_json::json!({
+        let rules = vec![
+            serde_json::json!({
                 "outbound": "proxy",
-                "server": format!("proxy-dns-{}", i)
-            }));
-        }
-
-        // Правила для ВСЕХ 6 direct серверов
-        for i in 0..6 {
-            rules.push(serde_json::json!({
+                "server": "proxy-dns-0"
+            }),
+            serde_json::json!({
                 "outbound": "direct",
-                "server": format!("direct-dns-{}", i)
-            }));
-        }
+                "server": "local-dns-0"
+            }),
+        ];
 
         serde_json::json!({
             "servers": servers,
             "rules": rules,
-            "final": "direct-dns-0",
+            "final": "local-dns-0",
             "strategy": "prefer_ipv4",
             "disable_cache": false,
             "disable_expire": false,
@@ -455,7 +430,6 @@ impl VisheraConfig {
         self.custom_rule_set_path = path;
     }
 
-    // ИСПРАВЛЕННАЯ ФУНКЦИЯ С ВСЕМИ ВАРИАНТАМИ MATCH
     pub fn validate(&self) -> Result<(), VisheraError> {
         let outbound = self
             .proxy
@@ -492,7 +466,6 @@ impl VisheraConfig {
             }
         }
 
-        // ПРАВИЛЬНЫЙ MATCH СО ВСЕМИ ВАРИАНТАМИ
         match self.routing_mode {
             RoutingMode::Rule => {
                 let path = self

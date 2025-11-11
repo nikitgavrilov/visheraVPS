@@ -28,7 +28,7 @@ pub const INET6_ADDRESS: &str = "fdfe:dcba:9876::1/126";
 pub use auth::{AuthManager, UserSession};
 pub use commands::*;
 pub use config::{RoutingMode, VisheraConfig};
-pub use db::{CreateUserRequest, DatabaseManager, UpdateUserRequest, User};
+pub use db::{DatabaseManager, User};
 pub use dns::{CacheStats, DnsConfig, DnsScanResult, DnsTester, ResolutionCacheStats};
 pub use error::VisheraError;
 pub use ip_utils::{

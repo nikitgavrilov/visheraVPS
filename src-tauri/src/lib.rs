@@ -1,22 +1,23 @@
+// src-tauri/src/lib.rs
 pub mod core;
 
 use once_cell::sync::OnceCell;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
+use tauri::{Listener, Manager};
 use tokio::sync::Mutex;
 
 pub use core::{
-    AuthManager, CreateUserRequest, DatabaseManager, DnsConfig, DnsScanResult, DnsTester,
-    ResolutionCacheStats, RoutingMode, SessionManager, UpdateUserRequest, User, UserSession,
-    VisheraConfig, VisheraError, VisheraManager, VisheraStatus, INET4_ADDRESS, INET6_ADDRESS,
-    TUN_INTERFACE, TUN_MTU,
+    AuthManager, DatabaseManager, DnsConfig, DnsScanResult, DnsTester, ResolutionCacheStats,
+    RoutingMode, SessionManager, User, UserSession, VisheraConfig, VisheraError, VisheraManager,
+    VisheraStatus, INET4_ADDRESS, INET6_ADDRESS, TUN_INTERFACE, TUN_MTU,
 };
 
 use crate::core::commands::{
     authenticate_user, auto_dns_configure, connect, connect_to_location, disconnect,
     generate_advanced_rule_config, generate_dns_config, get_app_status, get_available_locations,
-    get_user_session, health_check, logout_user, ping_server_endpoint, validate_session,
+    get_user_session, logout_user, ping_server_endpoint, validate_session,
 };
 
 pub static VISHERA_MANAGER: OnceCell<Arc<Mutex<VisheraManager>>> = OnceCell::new();
@@ -24,6 +25,69 @@ pub static DATABASE_MANAGER: OnceCell<Arc<DatabaseManager>> = OnceCell::new();
 pub static AUTH_MANAGER: OnceCell<Arc<AuthManager>> = OnceCell::new();
 static SESSION_INITIALIZED: std::sync::atomic::AtomicBool =
     std::sync::atomic::AtomicBool::new(false);
+
+// Глобальные метрики производительности
+static PERFORMANCE_METRICS: OnceCell<Arc<GlobalMetrics>> = OnceCell::new();
+
+#[derive(Debug)]
+struct GlobalMetrics {
+    backend_initializations: std::sync::atomic::AtomicU64,
+    command_invocations: std::sync::atomic::AtomicU64,
+    errors: std::sync::atomic::AtomicU64,
+    startup_time: std::sync::atomic::AtomicU64,
+}
+
+impl GlobalMetrics {
+    fn new() -> Self {
+        Self {
+            backend_initializations: std::sync::atomic::AtomicU64::new(0),
+            command_invocations: std::sync::atomic::AtomicU64::new(0),
+            errors: std::sync::atomic::AtomicU64::new(0),
+            startup_time: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+
+    fn record_initialization(&self) {
+        self.backend_initializations
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn record_command(&self) {
+        self.command_invocations
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn record_error(&self) {
+        self.errors
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn set_startup_time(&self, time_ms: u64) {
+        self.startup_time
+            .store(time_ms, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn get_metrics(&self) -> AppMetrics {
+        AppMetrics {
+            initializations: self
+                .backend_initializations
+                .load(std::sync::atomic::Ordering::Relaxed),
+            commands: self
+                .command_invocations
+                .load(std::sync::atomic::Ordering::Relaxed),
+            errors: self.errors.load(std::sync::atomic::Ordering::Relaxed),
+            startup_time: self.startup_time.load(std::sync::atomic::Ordering::Relaxed),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AppMetrics {
+    pub initializations: u64,
+    pub commands: u64,
+    pub errors: u64,
+    pub startup_time: u64,
+}
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct ProcessRule {
@@ -48,12 +112,22 @@ pub struct CustomRuleRequest {
     pub ip_cidrs: Vec<String>,
 }
 
+#[derive(Debug, Serialize)]
+pub struct HealthStatus {
+    pub database: bool,
+    pub dns: bool,
+    pub process_manager: bool,
+    pub auth: bool,
+    pub overall: bool,
+    pub metrics: AppMetrics,
+}
+
 pub fn get_app_data_dir() -> Result<PathBuf, VisheraError> {
     #[cfg(windows)]
     {
         let local_app_data = std::env::var("LOCALAPPDATA")
             .map_err(|e| VisheraError::Other(format!("Failed to get LOCALAPPDATA: {}", e)))?;
-        let app_dir = PathBuf::from(local_app_data).join("visheravps");
+        let app_dir = PathBuf::from(local_app_data).join("Vishera");
         std::fs::create_dir_all(&app_dir)?;
         Ok(app_dir)
     }
@@ -61,11 +135,11 @@ pub fn get_app_data_dir() -> Result<PathBuf, VisheraError> {
     #[cfg(not(windows))]
     {
         if let Some(home) = dirs::home_dir() {
-            let app_dir = home.join(".visheravps");
+            let app_dir = home.join(".vishera");
             std::fs::create_dir_all(&app_dir)?;
             Ok(app_dir)
         } else {
-            let app_dir = PathBuf::from(".visheravps");
+            let app_dir = PathBuf::from(".vishera");
             std::fs::create_dir_all(&app_dir)?;
             Ok(app_dir)
         }
@@ -77,12 +151,20 @@ pub fn get_app_data_file(filename: &str) -> Result<PathBuf, VisheraError> {
 }
 
 pub async fn init_vishera_backend() -> Result<(), VisheraError> {
+    let start_time = std::time::Instant::now();
+
     log::info!("🚀 Initializing Vishera backend...");
 
     if SESSION_INITIALIZED.load(std::sync::atomic::Ordering::SeqCst) {
         log::info!("✅ Vishera backend already initialized");
         return Ok(());
     }
+
+    // Инициализируем метрики
+    let metrics = Arc::new(GlobalMetrics::new());
+    PERFORMANCE_METRICS
+        .set(metrics.clone())
+        .map_err(|_| VisheraError::Other("Failed to initialize metrics".to_string()))?;
 
     // Устанавливаем переменную окружения RUST_LOG, если она не установлена
     if std::env::var("RUST_LOG").is_err() {
@@ -96,26 +178,30 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
 
     log::info!("Trying database URL: {}", database_url);
     let db_manager = DatabaseManager::new(&database_url).await.map_err(|e| {
+        metrics.record_error();
         log::warn!("❌ Database connection failed: {}", e);
         e
     })?;
 
     let db_arc = Arc::new(db_manager);
-    DATABASE_MANAGER
-        .set(db_arc.clone())
-        .map_err(|_| VisheraError::Other("Failed to initialize database manager".to_string()))?;
+    DATABASE_MANAGER.set(db_arc.clone()).map_err(|_| {
+        metrics.record_error();
+        VisheraError::Other("Failed to initialize database manager".to_string())
+    })?;
 
     if db_arc.check_connection().await? {
         log::info!("✅ Database connection established successfully");
     } else {
+        metrics.record_error();
         log::warn!("⚠️ Database connection check failed");
     }
 
     log::info!("🔐 Initializing authentication manager...");
     let auth_manager = Arc::new(AuthManager::new(db_arc.clone()));
-    AUTH_MANAGER
-        .set(auth_manager.clone())
-        .map_err(|_| VisheraError::Other("Failed to initialize auth manager".to_string()))?;
+    AUTH_MANAGER.set(auth_manager.clone()).map_err(|_| {
+        metrics.record_error();
+        VisheraError::Other("Failed to initialize auth manager".to_string())
+    })?;
     log::info!("✅ Authentication manager initialized");
 
     log::info!("🔧 Starting automatic DNS configuration...");
@@ -128,20 +214,96 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
                 scan_result.total_servers_scanned,
                 scan_result.successful_servers
             );
+
+            // Запускаем фоновые задачи очистки DNS кэша
+            dns_tester.start_cleanup_tasks();
         }
         Err(e) => {
+            metrics.record_error();
             log::warn!("⚠️ DNS auto-configuration failed: {}, continuing...", e);
         }
     }
 
     let manager = Arc::new(Mutex::new(create_vishera_manager()));
-    VISHERA_MANAGER
-        .set(manager)
-        .map_err(|_| VisheraError::Other("Failed to initialize global manager".to_string()))?;
+    VISHERA_MANAGER.set(manager).map_err(|_| {
+        metrics.record_error();
+        VisheraError::Other("Failed to initialize global manager".to_string())
+    })?;
 
     SESSION_INITIALIZED.store(true, std::sync::atomic::Ordering::SeqCst);
-    log::info!("✅ Vishera backend initialized successfully");
+    metrics.record_initialization();
+
+    let startup_time = start_time.elapsed().as_millis() as u64;
+    metrics.set_startup_time(startup_time);
+
+    log::info!(
+        "✅ Vishera backend initialized successfully in {}ms",
+        startup_time
+    );
     Ok(())
+}
+
+pub async fn shutdown_vishera_backend() -> Result<(), VisheraError> {
+    log::info!("🔄 Shutting down Vishera backend...");
+
+    // Остановка всех процессов
+    if let Some(manager) = VISHERA_MANAGER.get() {
+        let manager_guard = manager.lock().await;
+        let _ = manager_guard.stop().await;
+    }
+
+    // Очистка сессий
+    if let Some(auth_manager) = AUTH_MANAGER.get() {
+        let _ = auth_manager.logout().await;
+    }
+
+    // Очистка DNS кэша
+    let dns_tester = DnsTester::new();
+    let _ = dns_tester.clear_scan_cache().await;
+
+    SESSION_INITIALIZED.store(false, std::sync::atomic::Ordering::SeqCst);
+    log::info!("✅ Vishera backend shutdown completed");
+    Ok(())
+}
+
+pub async fn health_check() -> Result<HealthStatus, VisheraError> {
+    let mut status = HealthStatus {
+        database: false,
+        dns: false,
+        process_manager: false,
+        auth: false,
+        overall: false,
+        metrics: AppMetrics {
+            initializations: 0,
+            commands: 0,
+            errors: 0,
+            startup_time: 0,
+        },
+    };
+
+    // Получаем метрики
+    if let Some(metrics) = PERFORMANCE_METRICS.get() {
+        status.metrics = metrics.get_metrics();
+    }
+
+    // Проверка БД
+    if let Some(db) = DATABASE_MANAGER.get() {
+        status.database = db.check_connection().await.unwrap_or(false);
+    }
+
+    // Проверка DNS
+    let dns_tester = DnsTester::new();
+    status.dns = dns_tester.get_cache_info().await.is_ok();
+
+    // Проверка менеджера процессов
+    status.process_manager = is_vishera_manager_initialized();
+
+    // Проверка аутентификации
+    status.auth = is_auth_manager_initialized();
+
+    status.overall = status.database && status.dns && status.process_manager && status.auth;
+
+    Ok(status)
 }
 
 pub fn is_backend_initialized() -> bool {
@@ -195,6 +357,8 @@ pub fn get_auth_manager() -> Arc<AuthManager> {
 }
 
 pub async fn quick_connect(uri: &str, mode: RoutingMode) -> Result<VisheraStatus, VisheraError> {
+    record_command_metric();
+
     log::info!("🔌 Starting quick connect with automatic DNS optimization...");
     let config = core::config::VisheraConfig::from_vless_uri(uri).await?;
     let manager = get_vishera_manager();
@@ -203,12 +367,16 @@ pub async fn quick_connect(uri: &str, mode: RoutingMode) -> Result<VisheraStatus
 }
 
 pub async fn quick_disconnect() -> Result<VisheraStatus, VisheraError> {
+    record_command_metric();
+
     let manager = get_vishera_manager();
     let manager_guard = manager.lock().await;
     manager_guard.stop().await
 }
 
 pub async fn get_status() -> VisheraStatus {
+    record_command_metric();
+
     let manager = get_vishera_manager();
     let manager_guard = manager.lock().await;
     manager_guard.status().await
@@ -219,6 +387,8 @@ pub fn create_compatible_test_config() -> String {
 }
 
 pub fn generate_custom_rule_config(request: CustomRuleRequest) -> Result<(), VisheraError> {
+    record_command_metric();
+
     use std::fs;
 
     log::info!(
@@ -339,33 +509,45 @@ pub fn generate_custom_rule_config(request: CustomRuleRequest) -> Result<(), Vis
 }
 
 pub async fn auto_configure_dns() -> Result<DnsScanResult, VisheraError> {
+    record_command_metric();
+
     let dns_tester = core::dns::DnsTester::new();
     dns_tester.auto_configure_dns().await
 }
 
 pub async fn get_dns_scan_results() -> Result<DnsScanResult, VisheraError> {
+    record_command_metric();
+
     let dns_tester = core::dns::DnsTester::new();
     let results = dns_tester.auto_configure_dns().await?;
     Ok(results)
 }
 
 pub async fn generate_optimized_dns_config() -> Result<serde_json::Value, VisheraError> {
+    record_command_metric();
+
     let dns_tester = core::dns::DnsTester::new();
     let scan_result = dns_tester.auto_configure_dns().await?;
     Ok(dns_tester.generate_singbox_dns_config(&scan_result))
 }
 
 pub async fn get_dns_resolution_cache_stats() -> ResolutionCacheStats {
+    record_command_metric();
+
     let dns_tester = core::dns::DnsTester::new();
     dns_tester.get_resolution_cache_stats().await
 }
 
 pub async fn clear_dns_resolution_cache() {
+    record_command_metric();
+
     let dns_tester = core::dns::DnsTester::new();
     dns_tester.clear_resolution_cache().await;
 }
 
 pub async fn cleanup_expired_dns_resolutions() -> usize {
+    record_command_metric();
+
     let dns_tester = core::dns::DnsTester::new();
     dns_tester.cleanup_expired_resolutions().await
 }
@@ -373,15 +555,21 @@ pub async fn cleanup_expired_dns_resolutions() -> usize {
 pub async fn resolve_domain_with_cache(
     domain: &str,
 ) -> Result<Vec<std::net::IpAddr>, VisheraError> {
+    record_command_metric();
+
     let dns_tester = core::dns::DnsTester::new();
     dns_tester.resolve_domain_with_cache(domain).await
 }
 
 pub async fn ping_server(server: &str, port: u16) -> Option<u64> {
+    record_command_metric();
+
     core::net_utils::measure_latency(server, port).await
 }
 
 pub async fn debug_manager_state() -> String {
+    record_command_metric();
+
     let manager = get_vishera_manager();
     let manager_guard = manager.lock().await;
     let status = manager_guard.status().await;
@@ -400,6 +588,18 @@ pub fn is_vishera_manager_initialized() -> bool {
     VISHERA_MANAGER.get().is_some()
 }
 
+// Вспомогательная функция для записи метрик команд
+fn record_command_metric() {
+    if let Some(metrics) = PERFORMANCE_METRICS.get() {
+        metrics.record_command();
+    }
+}
+
+// Функция для получения метрик приложения
+pub fn get_app_metrics() -> Option<AppMetrics> {
+    PERFORMANCE_METRICS.get().map(|m| m.get_metrics())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // Инициализация логгера только здесь
@@ -412,7 +612,36 @@ pub fn run() {
         .plugin(tauri_plugin_os::init())
         // Закомментирован плагин updater, так как в текущей версии он вызывает ошибки
         // .plugin(tauri_plugin_updater::init())
-        .setup(|_app| {
+        .setup(|app| {
+            // Получаем AppHandle для использования в замыканиях
+            let app_handle = app.handle().clone();
+
+            // Исправляем обработку событий окна для Tauri 2.x
+            if let Some(window) = app_handle.get_webview_window("main") {
+                // Клонируем AppHandle для использования в замыкании
+                let app_handle_clone = app_handle.clone();
+
+                // Используем правильный метод для Tauri 2.x - слушаем событие "close-requested"
+                let _ = window.listen("close-requested", move |_event| {
+                    log::info!("🔄 Application close requested, starting graceful shutdown...");
+
+                    // Клонируем AppHandle для асинхронной задачи
+                    let handle = app_handle_clone.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if let Err(e) = shutdown_vishera_backend().await {
+                            log::error!("❌ Graceful shutdown failed: {}", e);
+                        } else {
+                            log::info!("✅ Graceful shutdown completed");
+                        }
+
+                        // Выход из приложения
+                        handle.exit(0);
+                    });
+                });
+            } else {
+                log::warn!("⚠️ Main window not found, graceful shutdown handler not installed");
+            }
+
             tauri::async_runtime::block_on(async {
                 if let Err(e) = init_vishera_backend().await {
                     eprintln!("Failed to initialize backend: {}", e);
@@ -435,7 +664,7 @@ pub fn run() {
             auto_dns_configure,
             generate_dns_config,
             ping_server_endpoint,
-            health_check,
+            crate::core::commands::health_check,
             generate_advanced_rule_config
         ])
         .run(tauri::generate_context!())

@@ -1,6 +1,7 @@
 use super::session_manager::SessionManager;
 use crate::core::{DatabaseManager, VisheraError};
 use chrono::{NaiveDate, Utc};
+use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -8,12 +9,24 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
+// Упрощаем криптографические зависимости
+use aes_gcm::{
+    aead::{Aead, KeyInit},
+    Aes256Gcm, Nonce,
+};
+// Удален неиспользуемый импорт Hmac и Sha256
+// use hmac::Hmac;
+// use sha2::Sha256;
+
+// Удален неиспользуемый type alias
+// type HmacSha256 = Hmac<Sha256>;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserSession {
     pub user_id: String,
     pub user_key: String,
     pub subscription_valid_until: NaiveDate,
-    pub servers: HashMap<String, String>, // Динамические серверы
+    pub servers: HashMap<String, String>,
     pub authenticated_at: chrono::DateTime<Utc>,
 }
 
@@ -25,6 +38,7 @@ pub struct AuthManager {
     session_file: PathBuf,
     cli_session_manager: SessionManager,
     available_locations: Arc<Mutex<Vec<String>>>,
+    encryption_key: [u8; 32],
 }
 
 impl AuthManager {
@@ -33,13 +47,19 @@ impl AuthManager {
             .unwrap_or_else(|_| PathBuf::from("user_session.json"));
         let cli_session_manager = SessionManager::new();
 
-        let current_session = match Self::load_session_from_file(&session_file) {
+        // Генерация ключа шифрования (в продакшене должен храниться безопасно)
+        let encryption_key = Self::derive_encryption_key();
+
+        let current_session = match Self::load_session_from_file(&session_file, &encryption_key) {
             Ok(session) => {
-                log::info!("Loaded session from file for user: {}", session.user_id);
+                log::info!(
+                    "Loaded encrypted session from file for user: {}",
+                    session.user_id
+                );
                 Some(session)
             }
             Err(e) => {
-                log::debug!("No session file found or invalid: {}", e);
+                log::debug!("No valid session file found: {}", e);
                 None
             }
         };
@@ -51,10 +71,75 @@ impl AuthManager {
             session_file,
             cli_session_manager,
             available_locations: Arc::new(Mutex::new(Vec::new())),
+            encryption_key,
         }
     }
 
-    fn load_session_from_file(session_file: &PathBuf) -> Result<UserSession, VisheraError> {
+    fn derive_encryption_key() -> [u8; 32] {
+        // Используем ХЕШИРОВАНИЕ для гарантированного получения 32 байт
+        use sha2::{Digest, Sha256};
+
+        let input_key = b"vishera_encryption_key_2024"; // Может быть любой длины
+        let mut hasher = Sha256::new();
+        hasher.update(input_key);
+        let result = hasher.finalize();
+
+        // Результат всегда будет 32 байта
+        let mut key = [0u8; 32];
+        key.copy_from_slice(&result);
+        key
+    }
+
+    // Используем #[allow(deprecated)] для временного решения
+    #[allow(deprecated)]
+    fn encrypt_session_data(&self, data: &str) -> Result<String, VisheraError> {
+        let cipher = Aes256Gcm::new_from_slice(&self.encryption_key)
+            .map_err(|e| VisheraError::CryptoError(format!("Failed to create cipher: {}", e)))?;
+
+        // Генерируем случайный nonce (12 байт)
+        let mut nonce = [0u8; 12];
+        rand::thread_rng().fill_bytes(&mut nonce);
+        let nonce = Nonce::from_slice(&nonce);
+
+        let ciphertext = cipher
+            .encrypt(nonce, data.as_bytes())
+            .map_err(|e| VisheraError::CryptoError(format!("Encryption failed: {}", e)))?;
+
+        let mut result = nonce.to_vec();
+        result.extend_from_slice(&ciphertext);
+        Ok(hex::encode(result))
+    }
+
+    // Используем #[allow(deprecated)] для временного решения
+    #[allow(deprecated)]
+    fn decrypt_session_data(&self, encrypted_data: &str) -> Result<String, VisheraError> {
+        let data = hex::decode(encrypted_data)
+            .map_err(|e| VisheraError::CryptoError(format!("Hex decode failed: {}", e)))?;
+
+        if data.len() < 12 {
+            return Err(VisheraError::CryptoError(
+                "Invalid encrypted data".to_string(),
+            ));
+        }
+
+        let cipher = Aes256Gcm::new_from_slice(&self.encryption_key)
+            .map_err(|e| VisheraError::CryptoError(format!("Failed to create cipher: {}", e)))?;
+
+        let nonce = Nonce::from_slice(&data[..12]);
+        let ciphertext = &data[12..];
+
+        let decrypted_data = cipher
+            .decrypt(nonce, ciphertext)
+            .map_err(|e| VisheraError::CryptoError(format!("Decryption failed: {}", e)))?;
+
+        String::from_utf8(decrypted_data)
+            .map_err(|e| VisheraError::CryptoError(format!("UTF-8 conversion failed: {}", e)))
+    }
+
+    fn load_session_from_file(
+        session_file: &PathBuf,
+        encryption_key: &[u8; 32],
+    ) -> Result<UserSession, VisheraError> {
         if !session_file.exists() {
             return Err(VisheraError::Other(
                 "Session file does not exist".to_string(),
@@ -64,8 +149,21 @@ impl AuthManager {
         let session_content =
             fs::read_to_string(session_file).map_err(|e| VisheraError::IoError(e))?;
 
+        // Создаем временный AuthManager для дешифровки
+        let temp_manager = Self {
+            current_session: Arc::new(Mutex::new(None)),
+            db_manager: Arc::clone(&crate::get_database_manager()),
+            last_update: Arc::new(Mutex::new(Utc::now())),
+            session_file: session_file.clone(),
+            cli_session_manager: SessionManager::new(),
+            available_locations: Arc::new(Mutex::new(Vec::new())),
+            encryption_key: *encryption_key,
+        };
+
+        let decrypted_content = temp_manager.decrypt_session_data(&session_content)?;
+
         let session: UserSession =
-            serde_json::from_str(&session_content).map_err(|e| VisheraError::JsonError(e))?;
+            serde_json::from_str(&decrypted_content).map_err(|e| VisheraError::JsonError(e))?;
 
         let now = Utc::now();
         let session_age = now - session.authenticated_at;
@@ -80,11 +178,13 @@ impl AuthManager {
 
     fn save_session_to_file(&self, session: &UserSession) -> Result<(), VisheraError> {
         let session_json =
-            serde_json::to_string_pretty(session).map_err(|e| VisheraError::JsonError(e))?;
+            serde_json::to_string(session).map_err(|e| VisheraError::JsonError(e))?;
 
-        fs::write(&self.session_file, session_json).map_err(|e| VisheraError::IoError(e))?;
+        let encrypted_data = self.encrypt_session_data(&session_json)?;
 
-        log::debug!("Session saved to: {:?}", self.session_file);
+        fs::write(&self.session_file, encrypted_data).map_err(|e| VisheraError::IoError(e))?;
+
+        log::debug!("Encrypted session saved to: {:?}", self.session_file);
         Ok(())
     }
 
@@ -117,7 +217,7 @@ impl AuthManager {
             user_id,
             user_key: user_key.to_string(),
             subscription_valid_until,
-            servers: user.servers, // Динамические серверы из БД
+            servers: user.servers,
             authenticated_at: Utc::now(),
         };
 
@@ -140,14 +240,6 @@ impl AuthManager {
         Ok(session)
     }
 
-    pub async fn authenticate_for_cli(&self, user_key: &str) -> Result<UserSession, VisheraError> {
-        let session = self.authenticate(user_key).await?;
-
-        self.cli_session_manager.save_session(user_key, "login")?;
-
-        Ok(session)
-    }
-
     pub async fn validate_session(&self) -> Result<UserSession, VisheraError> {
         let session = self.current_session.lock().await;
 
@@ -167,7 +259,7 @@ impl AuthManager {
             return self.authenticate(&cli_session.user_key).await;
         }
 
-        match Self::load_session_from_file(&self.session_file) {
+        match Self::load_session_from_file(&self.session_file, &self.encryption_key) {
             Ok(file_session) => {
                 log::info!(
                     "📁 Session loaded from file for user: {}",

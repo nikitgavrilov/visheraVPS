@@ -1,13 +1,15 @@
 use crate::core::VisheraError;
+use lru::LruCache;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::net::IpAddr;
+use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::net::UdpSocket;
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, Semaphore};
 use tokio::time::timeout;
 use trust_dns_resolver::config::{ResolverConfig, ResolverOpts};
 use trust_dns_resolver::TokioAsyncResolver;
@@ -73,6 +75,7 @@ pub struct DnsTester {
     cache: Arc<Mutex<DnsCache>>,
     resolution_cache: Arc<Mutex<DnsResolutionCache>>,
     cache_file: PathBuf,
+    performance_metrics: Arc<PerformanceMetrics>,
 }
 
 #[derive(Debug, Clone)]
@@ -98,71 +101,84 @@ pub struct DnsRecord {
 
 #[derive(Debug)]
 pub struct DnsResolutionCache {
-    records: HashMap<String, DnsRecord>,
-    max_size: usize,
+    records: Mutex<LruCache<String, DnsRecord>>,
     default_ttl: Duration,
 }
 
 impl DnsResolutionCache {
     pub fn new(max_size: usize, default_ttl: Duration) -> Self {
+        let cap = NonZeroUsize::new(max_size.max(1)).unwrap_or(NonZeroUsize::new(1000).unwrap());
         Self {
-            records: HashMap::with_capacity(max_size),
-            max_size,
+            records: Mutex::new(LruCache::new(cap)),
             default_ttl,
         }
     }
 
-    pub fn get(&self, domain: &str) -> Option<Vec<IpAddr>> {
-        self.records.get(domain).and_then(|record| {
+    pub async fn get(&self, domain: &str) -> Option<Vec<IpAddr>> {
+        let mut cache = self.records.lock().await;
+        if let Some(record) = cache.get(domain) {
             if record.timestamp.elapsed() < record.ttl {
                 Some(record.ips.clone())
             } else {
+                cache.pop(domain);
                 None
             }
-        })
+        } else {
+            None
+        }
     }
 
-    pub fn set(&mut self, domain: &str, ips: Vec<IpAddr>, ttl: Option<Duration>) {
-        if self.records.len() >= self.max_size {
-            if let Some(oldest_key) = self.find_oldest_key() {
-                self.records.remove(&oldest_key);
-            }
-        }
-
+    pub async fn set(&self, domain: &str, ips: Vec<IpAddr>, ttl: Option<Duration>) {
         let record = DnsRecord {
             ips,
             timestamp: Instant::now(),
             ttl: ttl.unwrap_or(self.default_ttl),
         };
 
-        self.records.insert(domain.to_string(), record);
+        let mut cache = self.records.lock().await;
+        cache.put(domain.to_string(), record);
     }
 
-    pub fn clear(&mut self) {
-        self.records.clear();
+    pub async fn clear(&self) {
+        let mut cache = self.records.lock().await;
+        cache.clear();
     }
 
-    pub fn remove(&mut self, domain: &str) -> bool {
-        self.records.remove(domain).is_some()
+    pub async fn remove(&self, domain: &str) -> bool {
+        let mut cache = self.records.lock().await;
+        cache.pop(domain).is_some()
     }
 
-    pub fn size(&self) -> usize {
-        self.records.len()
+    pub async fn size(&self) -> usize {
+        let cache = self.records.lock().await;
+        cache.len()
     }
 
-    pub fn cleanup_expired(&mut self) -> usize {
-        let before_size = self.records.len();
+    pub async fn cleanup_expired(&self) -> usize {
+        let mut cache = self.records.lock().await;
+        let before_size = cache.len();
         let now = Instant::now();
-        self.records
-            .retain(|_, record| now.duration_since(record.timestamp) < record.ttl);
-        before_size - self.records.len()
-    }
 
-    fn find_oldest_key(&self) -> Option<String> {
-        self.records
-            .iter()
-            .min_by_key(|(_, record)| record.timestamp)
-            .map(|(key, _)| key.clone())
+        // Собираем ключи для удаления в отдельном блоке чтобы освободить borrow
+        let keys_to_remove: Vec<String> = {
+            cache
+                .iter()
+                .filter_map(|(key, record)| {
+                    if now.duration_since(record.timestamp) >= record.ttl {
+                        Some(key.clone())
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        };
+
+        // Удаляем просроченные записи
+        for key in keys_to_remove {
+            cache.pop(&key);
+        }
+
+        before_size - cache.len()
     }
 }
 
@@ -241,6 +257,28 @@ pub struct CacheInfo {
     pub successful_servers: usize,
 }
 
+#[derive(Debug)]
+struct PerformanceMetrics {
+    dns_queries: std::sync::atomic::AtomicU64,
+}
+
+impl PerformanceMetrics {
+    fn new() -> Self {
+        Self {
+            dns_queries: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+
+    fn record_dns_query(&self) {
+        self.dns_queries
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    fn get_dns_queries(&self) -> u64 {
+        self.dns_queries.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
 impl DnsTester {
     pub fn new() -> Self {
         let cache_file = crate::get_app_data_file("dns_scan_cache.json")
@@ -253,6 +291,7 @@ impl DnsTester {
                 Duration::from_secs(3600),
             ))),
             cache_file,
+            performance_metrics: Arc::new(PerformanceMetrics::new()),
         }
     }
 
@@ -267,7 +306,23 @@ impl DnsTester {
                 Duration::from_secs(3600),
             ))),
             cache_file,
+            performance_metrics: Arc::new(PerformanceMetrics::new()),
         }
+    }
+
+    pub fn start_cleanup_tasks(&self) {
+        let resolution_cache = Arc::clone(&self.resolution_cache);
+        tokio::spawn(async move {
+            let mut interval = tokio::time::interval(Duration::from_secs(300));
+            loop {
+                interval.tick().await;
+                let cache = resolution_cache.lock().await;
+                let cleaned = cache.cleanup_expired().await;
+                if cleaned > 0 {
+                    log::debug!("Cleaned up {} expired DNS resolutions", cleaned);
+                }
+            }
+        });
     }
 
     pub async fn auto_configure_dns(&self) -> Result<DnsScanResult, VisheraError> {
@@ -372,13 +427,17 @@ impl DnsTester {
         let total_servers = self.config.resolver_addresses.len();
         log::info!("🔍 Scanning {} DNS servers in parallel...", total_servers);
 
+        let semaphore = Arc::new(Semaphore::new(5));
         let mut tasks = Vec::new();
 
         for server in self.config.resolver_addresses.iter() {
+            let permit = semaphore.clone().acquire_owned().await.ok();
             let server_clone = server.clone();
             let cache = Arc::clone(&self.cache);
 
             tasks.push(tokio::spawn(async move {
+                let _permit = permit;
+
                 {
                     let cache_guard = cache.lock().await;
                     if let Some(cached_time) = cache_guard.get(&server_clone) {
@@ -603,11 +662,13 @@ impl DnsTester {
         &self,
         domain: &str,
     ) -> Result<Vec<IpAddr>, VisheraError> {
+        self.performance_metrics.record_dns_query();
+
         let domain = domain.to_lowercase();
 
         {
             let cache_guard = self.resolution_cache.lock().await;
-            if let Some(ips) = cache_guard.get(&domain) {
+            if let Some(ips) = cache_guard.get(&domain).await {
                 log::debug!("📦 DNS cache hit for: {}", domain);
                 return Ok(ips);
             }
@@ -625,8 +686,8 @@ impl DnsTester {
         let ips: Vec<IpAddr> = lookup.iter().collect();
 
         if !ips.is_empty() {
-            let mut cache_guard = self.resolution_cache.lock().await;
-            cache_guard.set(&domain, ips.clone(), None);
+            let cache_guard = self.resolution_cache.lock().await;
+            cache_guard.set(&domain, ips.clone(), None).await;
             log::debug!("✅ Resolved {} to {} IPs, cached", domain, ips.len());
         } else {
             log::warn!("⚠️ No IP addresses found for domain: {}", domain);
@@ -639,35 +700,24 @@ impl DnsTester {
         &self,
         domains: &[String],
     ) -> Result<HashMap<String, Vec<IpAddr>>, VisheraError> {
+        let chunk_size = 10;
         let mut results = HashMap::new();
-        let mut domains_to_resolve = Vec::new();
 
-        {
-            let cache_guard = self.resolution_cache.lock().await;
-            for domain in domains {
-                if let Some(ips) = cache_guard.get(domain) {
+        for chunk in domains.chunks(chunk_size) {
+            let futures: Vec<_> = chunk
+                .iter()
+                .map(|domain| self.resolve_domain_with_cache(domain))
+                .collect();
+
+            let chunk_results = futures::future::join_all(futures).await;
+
+            for (domain, result) in chunk.iter().zip(chunk_results) {
+                if let Ok(ips) = result {
                     results.insert(domain.clone(), ips);
-                } else {
-                    domains_to_resolve.push(domain.clone());
                 }
             }
-        }
 
-        if !domains_to_resolve.is_empty() {
-            log::info!("🔍 Batch resolving {} domains", domains_to_resolve.len());
-
-            for domain in domains_to_resolve {
-                match self.resolve_domain_with_cache(&domain).await {
-                    Ok(ips) => {
-                        results.insert(domain, ips);
-                    }
-                    Err(e) => {
-                        log::warn!("Failed to resolve {}: {}", domain, e);
-                    }
-                }
-
-                tokio::time::sleep(Duration::from_millis(50)).await;
-            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
         }
 
         Ok(results)
@@ -676,26 +726,30 @@ impl DnsTester {
     pub async fn get_resolution_cache_stats(&self) -> ResolutionCacheStats {
         let cache_guard = self.resolution_cache.lock().await;
         ResolutionCacheStats {
-            total_entries: cache_guard.size(),
-            max_entries: cache_guard.max_size,
+            total_entries: cache_guard.size().await,
+            max_entries: 1000,
         }
     }
 
     pub async fn clear_resolution_cache(&self) {
-        let mut cache_guard = self.resolution_cache.lock().await;
-        cache_guard.clear();
+        let cache_guard = self.resolution_cache.lock().await;
+        cache_guard.clear().await;
         log::info!("🧹 DNS resolution cache cleared");
     }
 
     pub async fn cleanup_expired_resolutions(&self) -> usize {
-        let mut cache_guard = self.resolution_cache.lock().await;
-        let removed = cache_guard.cleanup_expired();
+        let cache_guard = self.resolution_cache.lock().await;
+        let removed = cache_guard.cleanup_expired().await;
 
         if removed > 0 {
             log::info!("🧹 Cleaned up {} expired DNS resolutions", removed);
         }
 
         removed
+    }
+
+    pub fn get_performance_metrics(&self) -> u64 {
+        self.performance_metrics.get_dns_queries()
     }
 }
 
