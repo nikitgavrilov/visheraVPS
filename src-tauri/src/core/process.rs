@@ -17,6 +17,7 @@ pub struct SingBoxProcess {
     stdout_data: Arc<Mutex<String>>,
     running: Arc<Mutex<bool>>,
     state: Arc<Mutex<ProcessState>>,
+    ready_signal: Arc<Mutex<Option<tokio::sync::oneshot::Sender<()>>>>,
 }
 
 // Добавляем реализацию Clone для SingBoxProcess
@@ -29,6 +30,7 @@ impl Clone for SingBoxProcess {
             stdout_data: Arc::clone(&self.stdout_data),
             running: Arc::clone(&self.running),
             state: Arc::clone(&self.state),
+            ready_signal: Arc::clone(&self.ready_signal),
         }
     }
 }
@@ -124,6 +126,8 @@ impl SingBoxProcess {
         let stdout_data = Arc::new(Mutex::new(String::new()));
         let running = Arc::new(Mutex::new(true));
         let state = Arc::new(Mutex::new(ProcessState::Starting));
+        let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
+        let ready_signal = Arc::new(Mutex::new(Some(ready_tx)));
 
         let stderr = child
             .stderr
@@ -136,8 +140,10 @@ impl SingBoxProcess {
 
         let child_arc = Arc::new(Mutex::new(Some(child)));
 
-        // УЛУЧШИМ обработку stderr - различаем типы ошибок
+        // Обработка stderr с отслеживанием состояния
         let stderr_data_clone = Arc::clone(&stderr_data);
+        let state_clone = Arc::clone(&state);
+        let ready_signal_clone = Arc::clone(&ready_signal);
         tokio::spawn(async move {
             let mut reader = BufReader::new(stderr);
             let mut line = String::new();
@@ -147,21 +153,42 @@ impl SingBoxProcess {
                 if n == 0 {
                     break;
                 }
-                let trimmed_line = line.trim();
+                let trimmed_line = line.trim().to_lowercase();
 
-                // КЛАССИФИЦИРУЕМ ошибки
-                if trimmed_line.to_lowercase().contains("error") {
+                // Отслеживаем ключевые события sing-box
+                if trimmed_line.contains("tun interface created")
+                    || trimmed_line.contains("tun started")
+                {
+                    log::info!("✅ TUN interface created successfully");
+
+                    // Сигнализируем о готовности, когда создан TUN интерфейс
+                    let mut ready_guard = ready_signal_clone.lock().await;
+                    if let Some(tx) = ready_guard.take() {
+                        let _ = tx.send(());
+                    }
+
+                    let mut state_guard = state_clone.lock().await;
+                    *state_guard = ProcessState::Running;
+                } else if trimmed_line.contains("dns server started")
+                    || trimmed_line.contains("dns listening")
+                {
+                    log::info!("✅ DNS server started");
+                } else if trimmed_line.contains("router started")
+                    || trimmed_line.contains("all endpoints started")
+                {
+                    log::info!("✅ All components started");
+                } else if trimmed_line.contains("error") {
                     if trimmed_line.contains("forcibly closed by the remote host") {
                         network_error_count += 1;
-                        log::warn!("🌐 Network error (remote host closed): {}", trimmed_line);
+                        log::warn!("🌐 Network error (remote host closed): {}", line.trim());
                     } else if trimmed_line.contains("i/o timeout") {
                         network_error_count += 1;
-                        log::warn!("⏱️ Network timeout: {}", trimmed_line);
+                        log::warn!("⏱️ Network timeout: {}", line.trim());
                     } else if trimmed_line.contains("connection refused") {
                         network_error_count += 1;
-                        log::warn!("🚫 Connection refused: {}", trimmed_line);
+                        log::warn!("🚫 Connection refused: {}", line.trim());
                     } else {
-                        log::error!("Sing-box error: {}", trimmed_line);
+                        log::error!("Sing-box error: {}", line.trim());
                     }
 
                     // Если много сетевых ошибок подряд - это может быть проблемой сервера
@@ -171,10 +198,10 @@ impl SingBoxProcess {
                         );
                     }
                 } else if trimmed_line.contains("started") || trimmed_line.contains("ready") {
-                    log::info!("✅ Sing-box: {}", trimmed_line);
+                    log::info!("✅ Sing-box: {}", line.trim());
                     network_error_count = 0; // сбрасываем счетчик при успешных сообщениях
                 } else {
-                    log::debug!("Sing-box stderr: {}", trimmed_line);
+                    log::debug!("Sing-box stderr: {}", line.trim());
                 }
 
                 let mut data = stderr_data_clone.lock().await;
@@ -186,6 +213,8 @@ impl SingBoxProcess {
 
         // Захватываем stdout для логирования
         let stdout_data_clone = Arc::clone(&stdout_data);
+        let state_clone_stdout = Arc::clone(&state);
+        let ready_signal_stdout = Arc::clone(&ready_signal);
         tokio::spawn(async move {
             let mut reader = BufReader::new(stdout);
             let mut line = String::new();
@@ -194,13 +223,26 @@ impl SingBoxProcess {
                 if n == 0 {
                     break;
                 }
-                let trimmed_line = line.trim();
+                let trimmed_line = line.trim().to_lowercase();
 
-                // Логируем важные сообщения
-                if trimmed_line.contains("started") || trimmed_line.contains("ready") {
-                    log::info!("✅ Sing-box: {}", trimmed_line);
+                // Отслеживаем ключевые события в stdout
+                if trimmed_line.contains("tun interface created")
+                    || trimmed_line.contains("tun started")
+                {
+                    log::info!("✅ TUN interface created successfully (stdout)");
+
+                    // Сигнализируем о готовности
+                    let mut ready_guard = ready_signal_stdout.lock().await;
+                    if let Some(tx) = ready_guard.take() {
+                        let _ = tx.send(());
+                    }
+
+                    let mut state_guard = state_clone_stdout.lock().await;
+                    *state_guard = ProcessState::Running;
+                } else if trimmed_line.contains("started") || trimmed_line.contains("ready") {
+                    log::info!("✅ Sing-box: {}", line.trim());
                 } else {
-                    log::debug!("Sing-box stdout: {}", trimmed_line);
+                    log::debug!("Sing-box stdout: {}", line.trim());
                 }
 
                 let mut data = stdout_data_clone.lock().await;
@@ -210,37 +252,51 @@ impl SingBoxProcess {
             log::warn!("Sing-box stdout stream closed");
         });
 
-        // УВЕЛИЧИМ время ожидания инициализации до 8 секунд для стабильности
-        log::info!("⏳ Waiting for sing-box process to initialize (8 seconds)...");
-        tokio::time::sleep(tokio::time::Duration::from_secs(8)).await;
+        // Ждем сигнала готовности или таймаута
+        log::info!("⏳ Waiting for sing-box to initialize TUN interface...");
 
-        // Обновляем состояние после запуска
-        {
-            let mut state_guard = state.lock().await;
+        tokio::select! {
+            _ = ready_rx => {
+                log::info!("✅ Sing-box process initialized successfully");
+            }
+            _ = tokio::time::sleep(tokio::time::Duration::from_secs(10)) => {
+                log::warn!("⚠️ Sing-box ready signal timeout, but continuing...");
+                // Проверяем, работает ли процесс
+                let process_exists = tokio::task::spawn_blocking({
+                    let pid = pid;
+                    move || {
+                        let sys = System::new_all();
+                        sys.process(Pid::from(pid as usize)).is_some()
+                    }
+                })
+                .await
+                .map_err(|e| VisheraError::ProcessError(format!("Task failed: {}", e)))?;
 
-            // Проверяем, работает ли процесс через системные инструменты
-            let process_exists = tokio::task::spawn_blocking({
-                let pid = pid;
-                move || {
-                    let sys = System::new_all();
-                    sys.process(Pid::from(pid as usize)).is_some()
+                if process_exists {
+                    log::info!("✅ Process is running despite timeout");
+                    let mut state_guard = state.lock().await;
+                    *state_guard = ProcessState::Running;
+                } else {
+                    log::error!("❌ Process failed to start");
+                    let mut state_guard = state.lock().await;
+                    *state_guard = ProcessState::Error("Process failed to start within timeout".to_string());
+                    return Err(VisheraError::ProcessError("Process failed to start within timeout".to_string()));
                 }
-            })
-            .await
-            .map_err(|e| VisheraError::ProcessError(format!("Task failed: {}", e)))?;
-
-            if !process_exists {
-                *state_guard = ProcessState::Error(
-                    "Process failed to start or exited immediately".to_string(),
-                );
-                let error_msg = format!("Process with PID {} does not exist after startup", pid);
-                log::error!("{}", error_msg);
-                return Err(VisheraError::ProcessError(error_msg));
-            } else {
-                *state_guard = ProcessState::Running;
-                log::info!("✅ Sing-box process is running successfully (PID: {})", pid);
             }
         }
+
+        // Проверяем окончательное состояние
+        {
+            let state_guard = state.lock().await;
+            if *state_guard != ProcessState::Running {
+                let error_msg =
+                    format!("Process in invalid state after startup: {:?}", *state_guard);
+                log::error!("{}", error_msg);
+                return Err(VisheraError::ProcessError(error_msg));
+            }
+        }
+
+        log::info!("✅ Sing-box process is running successfully (PID: {})", pid);
 
         Ok(SingBoxProcess {
             child: child_arc,
@@ -249,6 +305,7 @@ impl SingBoxProcess {
             stdout_data,
             running,
             state,
+            ready_signal,
         })
     }
 
@@ -512,6 +569,39 @@ impl SingBoxProcess {
     pub async fn get_state(&self) -> ProcessState {
         let state_guard = self.state.lock().await;
         state_guard.clone()
+    }
+
+    // Новая функция для ожидания готовности
+    pub async fn wait_until_ready(&self) -> Result<(), VisheraError> {
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        {
+            let mut ready_guard = self.ready_signal.lock().await;
+            *ready_guard = Some(tx);
+        }
+
+        // Проверяем, может быть процесс уже готов
+        let current_state = self.get_state().await;
+        if current_state == ProcessState::Running {
+            return Ok(());
+        }
+
+        // Ждем сигнала готовности
+        tokio::select! {
+            _ = rx => {
+                log::info!("✅ Sing-box process is ready");
+                Ok(())
+            }
+            _ = tokio::time::sleep(tokio::time::Duration::from_secs(15)) => {
+                log::warn!("⚠️ Timeout waiting for sing-box ready signal");
+                // Проверяем состояние процесса
+                if self.is_running().await {
+                    log::info!("Process is running despite timeout");
+                    Ok(())
+                } else {
+                    Err(VisheraError::ProcessError("Process failed to become ready".to_string()))
+                }
+            }
+        }
     }
 }
 

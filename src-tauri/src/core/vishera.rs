@@ -169,9 +169,6 @@ impl VisheraManager {
         // Сначала безопасно остановим существующий процесс
         self.stop().await?;
 
-        // Ждем завершения остановки
-        tokio::time::sleep(tokio::time::Duration::from_secs(2)).await;
-
         let mut guard = self.process.lock().await;
 
         log::info!("🚀 Starting Vishera with routing mode: {:?}", mode);
@@ -197,6 +194,15 @@ impl VisheraManager {
 
         let process = match SingBoxProcess::spawn(&config_json, &self.singbox_path).await {
             Ok(process) => {
+                // Ждем, пока процесс сообщит о готовности
+                if let Err(e) = process.wait_until_ready().await {
+                    log::error!("Sing-box failed to become ready: {}", e);
+                    let mut state_guard = self.state.lock().await;
+                    *state_guard = ConnectionState::Error(format!("Failed to become ready: {}", e));
+                    self.performance_metrics.record_failed_connection();
+                    return Err(e);
+                }
+
                 self.performance_metrics.record_successful_connection();
                 process
             }
@@ -211,10 +217,7 @@ impl VisheraManager {
 
         let pid = process.id().unwrap_or(0);
 
-        // УВЕЛИЧИМ время проверки до 3 секунд
-        log::info!("⏳ Performing stability check (3 seconds)...");
-        tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
-
+        // Проверяем, что процесс действительно работает
         if !process.is_running().await {
             log::error!("Process stopped immediately after startup");
             let mut state_guard = self.state.lock().await;
@@ -262,7 +265,8 @@ impl VisheraManager {
                     process.kill().await?;
                 }
 
-                tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
+                // Не нужно искусственное ожидание - процесс должен быстро завершиться
+                // Если процесс не завершился, kill_with_system_tools позаботится об этом
 
                 {
                     let mut state_guard = self.state.lock().await;
