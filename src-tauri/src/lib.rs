@@ -11,7 +11,7 @@ use tokio::sync::Mutex;
 pub use core::{
     AuthManager, DatabaseManager, DnsConfig, DnsScanResult, DnsTester, ResolutionCacheStats,
     RoutingMode, SessionManager, User, UserSession, VisheraConfig, VisheraError, VisheraManager,
-    VisheraStatus, INET4_ADDRESS, INET6_ADDRESS, TUN_INTERFACE, TUN_MTU,
+    VisheraStatus, INET4_ADDRESS, TUN_INTERFACE, TUN_MTU,
 };
 
 use crate::core::commands::{

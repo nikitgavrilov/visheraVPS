@@ -1,6 +1,6 @@
 use crate::core::dns::{DnsScanResult, DnsTester};
 use crate::core::VisheraError;
-use crate::core::{INET4_ADDRESS, INET6_ADDRESS, TUN_INTERFACE, TUN_MTU};
+use crate::core::{INET4_ADDRESS, TUN_INTERFACE, TUN_MTU};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
@@ -254,12 +254,11 @@ impl VisheraConfig {
                     "strict_route": true,
                     "sniff": true,
                     "sniff_override_destination": true,
-                    "domain_strategy": "prefer_ipv4",
+                    "domain_strategy": "ipv4_only",
                     "stack": "gvisor",
                     "endpoint_independent_nat": true,
                     "auto_route": true,
-                    "inet4_address": INET4_ADDRESS,
-                    "inet6_address": INET6_ADDRESS
+                    "inet4_address": INET4_ADDRESS
                 }
             ],
             "outbounds": [
@@ -331,7 +330,7 @@ impl VisheraConfig {
             "servers": servers,
             "rules": rules,
             "final": "direct-dns-0",
-            "strategy": "prefer_ipv4",
+            "strategy": "ipv4_only",
             "disable_cache": false,
             "disable_expire": false,
             "independent_cache": true
@@ -368,7 +367,7 @@ impl VisheraConfig {
             "servers": servers,
             "rules": rules,
             "final": "local-dns-0",
-            "strategy": "prefer_ipv4",
+            "strategy": "ipv4_only",
             "disable_cache": false,
             "disable_expire": false,
             "independent_cache": true
@@ -508,9 +507,9 @@ impl VisheraConfig {
                 "type": "tun", "tag": "tun-in", "interface_name": TUN_INTERFACE,
                 "mtu": TUN_MTU,
                 "strict_route": true, "sniff": true,
-                "sniff_override_destination": true, "domain_strategy": "prefer_ipv4",
+                "sniff_override_destination": true, "domain_strategy": "ipv4_only",
                 "stack": "gvisor", "endpoint_independent_nat": true,
-                "auto_route": true, "inet4_address": INET4_ADDRESS, "inet6_address": INET6_ADDRESS
+                "auto_route": true, "inet4_address": INET4_ADDRESS
             }],
             "outbounds": [{ "type": "direct", "tag": "direct" }],
             "route": { "auto_detect_interface": true, "final": "direct" }

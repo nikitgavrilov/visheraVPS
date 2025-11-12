@@ -1,3 +1,4 @@
+// src-tauri/src/core/process.rs
 use crate::core::VisheraError;
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -18,6 +19,7 @@ pub struct SingBoxProcess {
     running: Arc<Mutex<bool>>,
     state: Arc<Mutex<ProcessState>>,
     ready_signal: Arc<Mutex<Option<tokio::sync::oneshot::Sender<()>>>>,
+    cancellation_token: Arc<Mutex<bool>>, // Простая замена CancellationToken
 }
 
 // Добавляем реализацию Clone для SingBoxProcess
@@ -31,6 +33,7 @@ impl Clone for SingBoxProcess {
             running: Arc::clone(&self.running),
             state: Arc::clone(&self.state),
             ready_signal: Arc::clone(&self.ready_signal),
+            cancellation_token: Arc::clone(&self.cancellation_token),
         }
     }
 }
@@ -128,6 +131,7 @@ impl SingBoxProcess {
         let state = Arc::new(Mutex::new(ProcessState::Starting));
         let (ready_tx, ready_rx) = tokio::sync::oneshot::channel();
         let ready_signal = Arc::new(Mutex::new(Some(ready_tx)));
+        let cancellation_token = Arc::new(Mutex::new(false));
 
         let stderr = child
             .stderr
@@ -140,119 +144,161 @@ impl SingBoxProcess {
 
         let child_arc = Arc::new(Mutex::new(Some(child)));
 
-        // Обработка stderr с отслеживанием состояния
+        // Обработка stderr с отслеживанием состояния и поддержкой отмены
         let stderr_data_clone = Arc::clone(&stderr_data);
         let state_clone = Arc::clone(&state);
         let ready_signal_clone = Arc::clone(&ready_signal);
+        let stderr_cancellation = Arc::clone(&cancellation_token);
+
         tokio::spawn(async move {
             let mut reader = BufReader::new(stderr);
             let mut line = String::new();
             let mut network_error_count = 0;
 
-            while let Ok(n) = reader.read_line(&mut line).await {
-                if n == 0 {
-                    break;
-                }
-                let trimmed_line = line.trim().to_lowercase();
-
-                // Отслеживаем ключевые события sing-box
-                if trimmed_line.contains("tun interface created")
-                    || trimmed_line.contains("tun started")
+            loop {
+                // Проверяем отмену перед каждой операцией чтения
                 {
-                    log::info!("✅ TUN interface created successfully");
-
-                    // Сигнализируем о готовности, когда создан TUN интерфейс
-                    let mut ready_guard = ready_signal_clone.lock().await;
-                    if let Some(tx) = ready_guard.take() {
-                        let _ = tx.send(());
+                    let cancelled = stderr_cancellation.lock().await;
+                    if *cancelled {
+                        log::debug!("Stderr processing cancelled");
+                        break;
                     }
-
-                    let mut state_guard = state_clone.lock().await;
-                    *state_guard = ProcessState::Running;
-                } else if trimmed_line.contains("dns server started")
-                    || trimmed_line.contains("dns listening")
-                {
-                    log::info!("✅ DNS server started");
-                } else if trimmed_line.contains("router started")
-                    || trimmed_line.contains("all endpoints started")
-                {
-                    log::info!("✅ All components started");
-                } else if trimmed_line.contains("error") {
-                    if trimmed_line.contains("forcibly closed by the remote host") {
-                        network_error_count += 1;
-                        log::warn!("🌐 Network error (remote host closed): {}", line.trim());
-                    } else if trimmed_line.contains("i/o timeout") {
-                        network_error_count += 1;
-                        log::warn!("⏱️ Network timeout: {}", line.trim());
-                    } else if trimmed_line.contains("connection refused") {
-                        network_error_count += 1;
-                        log::warn!("🚫 Connection refused: {}", line.trim());
-                    } else {
-                        log::error!("Sing-box error: {}", line.trim());
-                    }
-
-                    // Если много сетевых ошибок подряд - это может быть проблемой сервера
-                    if network_error_count > 3 {
-                        log::warn!(
-                            "🔴 Multiple network errors detected - server might be unstable"
-                        );
-                    }
-                } else if trimmed_line.contains("started") || trimmed_line.contains("ready") {
-                    log::info!("✅ Sing-box: {}", line.trim());
-                    network_error_count = 0; // сбрасываем счетчик при успешных сообщениях
-                } else {
-                    log::debug!("Sing-box stderr: {}", line.trim());
                 }
 
-                let mut data = stderr_data_clone.lock().await;
-                data.push_str(&line);
-                line.clear();
+                let read_result = reader.read_line(&mut line).await;
+
+                match read_result {
+                    Ok(0) => break, // EOF
+                    Ok(_n) => {
+                        let trimmed_line = line.trim().to_lowercase();
+
+                        // Отслеживаем ключевые события sing-box
+                        if trimmed_line.contains("tun interface created")
+                            || trimmed_line.contains("tun started")
+                        {
+                            log::info!("✅ TUN interface created successfully");
+
+                            // Сигнализируем о готовности, когда создан TUN интерфейс
+                            let mut ready_guard = ready_signal_clone.lock().await;
+                            if let Some(tx) = ready_guard.take() {
+                                let _ = tx.send(());
+                            }
+
+                            let mut state_guard = state_clone.lock().await;
+                            *state_guard = ProcessState::Running;
+                        } else if trimmed_line.contains("dns server started")
+                            || trimmed_line.contains("dns listening")
+                        {
+                            log::info!("✅ DNS server started");
+                        } else if trimmed_line.contains("router started")
+                            || trimmed_line.contains("all endpoints started")
+                        {
+                            log::info!("✅ All components started");
+                        } else if trimmed_line.contains("error") {
+                            if trimmed_line.contains("forcibly closed by the remote host") {
+                                network_error_count += 1;
+                                log::warn!(
+                                    "🌐 Network error (remote host closed): {}",
+                                    line.trim()
+                                );
+                            } else if trimmed_line.contains("i/o timeout") {
+                                network_error_count += 1;
+                                log::warn!("⏱️ Network timeout: {}", line.trim());
+                            } else if trimmed_line.contains("connection refused") {
+                                network_error_count += 1;
+                                log::warn!("🚫 Connection refused: {}", line.trim());
+                            } else {
+                                log::error!("Sing-box error: {}", line.trim());
+                            }
+
+                            // Если много сетевых ошибок подряд - это может быть проблемой сервера
+                            if network_error_count > 3 {
+                                log::warn!(
+                                    "🔴 Multiple network errors detected - server might be unstable"
+                                );
+                            }
+                        } else if trimmed_line.contains("started") || trimmed_line.contains("ready")
+                        {
+                            log::info!("✅ Sing-box: {}", line.trim());
+                            network_error_count = 0; // сбрасываем счетчик при успешных сообщениях
+                        } else {
+                            log::debug!("Sing-box stderr: {}", line.trim());
+                        }
+
+                        let mut data = stderr_data_clone.lock().await;
+                        data.push_str(&line);
+                        line.clear();
+                    }
+                    Err(e) => {
+                        log::warn!("Error reading stderr: {}", e);
+                        break;
+                    }
+                }
             }
             log::warn!("Sing-box stderr stream closed");
         });
 
-        // Захватываем stdout для логирования
+        // Захватываем stdout для логирования с поддержкой отмены
         let stdout_data_clone = Arc::clone(&stdout_data);
         let state_clone_stdout = Arc::clone(&state);
         let ready_signal_stdout = Arc::clone(&ready_signal);
+        let stdout_cancellation = Arc::clone(&cancellation_token);
+
         tokio::spawn(async move {
             let mut reader = BufReader::new(stdout);
             let mut line = String::new();
 
-            while let Ok(n) = reader.read_line(&mut line).await {
-                if n == 0 {
-                    break;
-                }
-                let trimmed_line = line.trim().to_lowercase();
-
-                // Отслеживаем ключевые события в stdout
-                if trimmed_line.contains("tun interface created")
-                    || trimmed_line.contains("tun started")
+            loop {
                 {
-                    log::info!("✅ TUN interface created successfully (stdout)");
-
-                    // Сигнализируем о готовности
-                    let mut ready_guard = ready_signal_stdout.lock().await;
-                    if let Some(tx) = ready_guard.take() {
-                        let _ = tx.send(());
+                    let cancelled = stdout_cancellation.lock().await;
+                    if *cancelled {
+                        log::debug!("Stdout processing cancelled");
+                        break;
                     }
-
-                    let mut state_guard = state_clone_stdout.lock().await;
-                    *state_guard = ProcessState::Running;
-                } else if trimmed_line.contains("started") || trimmed_line.contains("ready") {
-                    log::info!("✅ Sing-box: {}", line.trim());
-                } else {
-                    log::debug!("Sing-box stdout: {}", line.trim());
                 }
 
-                let mut data = stdout_data_clone.lock().await;
-                data.push_str(&line);
-                line.clear();
+                let read_result = reader.read_line(&mut line).await;
+
+                match read_result {
+                    Ok(0) => break,
+                    Ok(_n) => {
+                        let trimmed_line = line.trim().to_lowercase();
+
+                        // Отслеживаем ключевые события в stdout
+                        if trimmed_line.contains("tun interface created")
+                            || trimmed_line.contains("tun started")
+                        {
+                            log::info!("✅ TUN interface created successfully (stdout)");
+
+                            // Сигнализируем о готовности
+                            let mut ready_guard = ready_signal_stdout.lock().await;
+                            if let Some(tx) = ready_guard.take() {
+                                let _ = tx.send(());
+                            }
+
+                            let mut state_guard = state_clone_stdout.lock().await;
+                            *state_guard = ProcessState::Running;
+                        } else if trimmed_line.contains("started") || trimmed_line.contains("ready")
+                        {
+                            log::info!("✅ Sing-box: {}", line.trim());
+                        } else {
+                            log::debug!("Sing-box stdout: {}", line.trim());
+                        }
+
+                        let mut data = stdout_data_clone.lock().await;
+                        data.push_str(&line);
+                        line.clear();
+                    }
+                    Err(e) => {
+                        log::warn!("Error reading stdout: {}", e);
+                        break;
+                    }
+                }
             }
             log::warn!("Sing-box stdout stream closed");
         });
 
-        // Ждем сигнала готовности или таймаута
+        // Ждем сигнала готовности или таймаута с поддержкой отмены
         log::info!("⏳ Waiting for sing-box to initialize TUN interface...");
 
         tokio::select! {
@@ -283,6 +329,19 @@ impl SingBoxProcess {
                     return Err(VisheraError::ProcessError("Process failed to start within timeout".to_string()));
                 }
             }
+            _ = async {
+                let mut interval = tokio::time::interval(tokio::time::Duration::from_millis(100));
+                loop {
+                    interval.tick().await;
+                    let cancelled = cancellation_token.lock().await;
+                    if *cancelled {
+                        break;
+                    }
+                }
+            } => {
+                log::info!("⏹️ Process startup cancelled");
+                return Err(VisheraError::ProcessError("Process startup cancelled".to_string()));
+            }
         }
 
         // Проверяем окончательное состояние
@@ -306,10 +365,17 @@ impl SingBoxProcess {
             running,
             state,
             ready_signal,
+            cancellation_token,
         })
     }
 
     pub async fn kill(&mut self) -> Result<(), VisheraError> {
+        // Отменяем все связанные задачи
+        {
+            let mut cancelled = self.cancellation_token.lock().await;
+            *cancelled = true;
+        }
+
         let (child, should_kill) = {
             let mut state_guard = self.state.lock().await;
             let running_guard = self.running.lock().await;
@@ -374,6 +440,12 @@ impl SingBoxProcess {
     }
 
     pub async fn safe_shutdown(&mut self) -> Result<(), VisheraError> {
+        // Отменяем все связанные задачи
+        {
+            let mut cancelled = self.cancellation_token.lock().await;
+            *cancelled = true;
+        }
+
         let (child, should_shutdown) = {
             let mut state_guard = self.state.lock().await;
             let running_guard = self.running.lock().await;
@@ -585,7 +657,7 @@ impl SingBoxProcess {
             return Ok(());
         }
 
-        // Ждем сигнала готовности
+        // Ждем сигнала готовности с поддержкой отмены
         tokio::select! {
             _ = rx => {
                 log::info!("✅ Sing-box process is ready");
@@ -601,12 +673,38 @@ impl SingBoxProcess {
                     Err(VisheraError::ProcessError("Process failed to become ready".to_string()))
                 }
             }
+            _ = async {
+                let mut interval = tokio::time::interval(tokio::time::Duration::from_millis(100));
+                loop {
+                    interval.tick().await;
+                    let cancelled = self.cancellation_token.lock().await;
+                    if *cancelled {
+                        break;
+                    }
+                }
+            } => {
+                log::info!("⏹️ Wait for ready cancelled");
+                Err(VisheraError::ProcessError("Wait for ready cancelled".to_string()))
+            }
         }
+    }
+
+    // Новая функция для принудительной отмены всех операций
+    pub async fn cancel_operations(&self) {
+        log::info!("⏹️ Cancelling all sing-box operations");
+        let mut cancelled = self.cancellation_token.lock().await;
+        *cancelled = true;
     }
 }
 
 impl Drop for SingBoxProcess {
     fn drop(&mut self) {
         log::debug!("SingBoxProcess dropped, PID: {}", self.pid);
+        // Не можем использовать async в Drop, поэтому просто отмечаем как отмененный
+        let token = self.cancellation_token.clone();
+        tokio::spawn(async move {
+            let mut cancelled = token.lock().await;
+            *cancelled = true;
+        });
     }
 }

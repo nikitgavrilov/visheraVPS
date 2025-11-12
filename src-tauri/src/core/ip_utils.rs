@@ -6,7 +6,7 @@ pub fn is_private_ip(ip: IpAddr) -> bool {
         IpAddr::V4(ipv4) => {
             ipv4.is_private() || ipv4.is_loopback() || ipv4.is_link_local() || ipv4.is_broadcast()
         }
-        IpAddr::V6(ipv6) => ipv6.is_loopback() || ipv6.is_unicast_link_local(),
+        IpAddr::V6(_) => false,
     }
 }
 
@@ -25,9 +25,6 @@ pub fn get_private_cidrs() -> Vec<IpNet> {
         "192.168.0.0/16".parse().unwrap(),
         "127.0.0.0/8".parse().unwrap(),
         "169.254.0.0/16".parse().unwrap(),
-        "::1/128".parse().unwrap(),
-        "fc00::/7".parse().unwrap(),
-        "fe80::/10".parse().unwrap(),
     ]
 }
 
@@ -49,12 +46,8 @@ pub fn expand_cidr_to_ips(cidr: &str) -> Result<Vec<IpAddr>, String> {
             }
             Ok(ips)
         }
-        IpNet::V6(net) => {
-            let mut ips = Vec::new();
-            for ip in net.hosts().take(1000) {
-                ips.push(IpAddr::V6(ip));
-            }
-            Ok(ips)
+        IpNet::V6(_) => {
+            Err("IPv6 is not supported".to_string())
         }
     }
 }

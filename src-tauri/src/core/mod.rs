@@ -23,7 +23,6 @@ pub const TUN_INTERFACE: &str = "tunVTH";
 
 pub const TUN_MTU: u32 = 9000;
 pub const INET4_ADDRESS: &str = "172.19.0.1/30";
-pub const INET6_ADDRESS: &str = "fdfe:dcba:9876::1/126";
 
 pub use auth::{AuthManager, UserSession};
 pub use commands::*;
