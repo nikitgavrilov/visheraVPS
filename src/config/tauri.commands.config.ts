@@ -28,18 +28,6 @@ export interface UserSession {
   authenticated_at: string
 }
 
-// Удаляем старый интерфейс UserServers, так как теперь используется Record<string, string>
-// export interface UserServers {
-//   usa: string
-//   netherlands: string
-//   germany: string
-//   finland: string
-//   serbia: string
-//   korea: string
-//   kazakhstan: string
-//   hongkong: string
-// }
-
 export interface DnsTestResults {
   servers: Record<string, string>
   best_servers: string[]

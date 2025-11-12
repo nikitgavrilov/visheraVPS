@@ -1,4 +1,3 @@
-// hooks/tauri/useSubscriptionInfo.ts (альтернативная версия)
 import { useState, useEffect } from "react"
 import { useAuth } from "./useAuth"
 
@@ -24,23 +23,23 @@ export const useSubscriptionInfo = () => {
       try {
         console.log("🔄 Calculating subscription info from user session...")
 
-        // Парсим дату окончания подписки
-        const subscriptionDate = new Date(user.subscription_valid_until)
+        // Используем дату начала подписки (authenticated_at) вместо даты окончания
+        const subscriptionStartDate = new Date(user.authenticated_at)
+        const subscriptionEndDate = new Date(user.subscription_valid_until)
         const today = new Date()
 
-        // Вычисляем разницу в днях
-        const diffTime = subscriptionDate.getTime() - today.getTime()
+        // Вычисляем разницу в днях до окончания подписки
+        const diffTime = subscriptionEndDate.getTime() - today.getTime()
         const daysLeft = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
 
         // Определяем статус
         const status = daysLeft > 0 ? "Active" : "Expired"
 
-        // Форматируем дату
-        const formattedDate = subscriptionDate.toLocaleDateString("en-US", {
-          month: "2-digit",
-          day: "2-digit",
-          year: "2-digit",
-        })
+        // Форматируем дату начала подписки в формат день.месяц.год
+        const day = String(subscriptionStartDate.getDate()).padStart(2, "0")
+        const month = String(subscriptionStartDate.getMonth() + 1).padStart(2, "0")
+        const year = subscriptionStartDate.getFullYear()
+        const formattedDate = `${day}.${month}.${year}`
 
         setSubscriptionInfo({
           status,
@@ -52,6 +51,8 @@ export const useSubscriptionInfo = () => {
           status,
           date: formattedDate,
           daysLeft: Math.max(0, daysLeft),
+          startDate: user.authenticated_at,
+          endDate: user.subscription_valid_until,
         })
       } catch (err) {
         console.error("❌ Error calculating subscription info:", err)
@@ -68,6 +69,6 @@ export const useSubscriptionInfo = () => {
     subscriptionInfo,
     loading,
     error: null,
-    refetch: () => window.location.reload(), // Простая перезагрузка
+    refetch: () => window.location.reload(),
   }
 }
