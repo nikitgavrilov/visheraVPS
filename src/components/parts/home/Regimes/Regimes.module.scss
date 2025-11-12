@@ -25,7 +25,7 @@
 
     > p {
       cursor: pointer;
-      padding: 9px 50px;
+      padding: 8px 50px;
       border-radius: 10px;
       box-sizing: border-box;
       position: relative;
@@ -35,10 +35,6 @@
 
       &:hover:not(.active) {
         color: var(--hovered-text-color);
-      }
-
-      &.active {
-        font-weight: 600;
       }
     }
 
