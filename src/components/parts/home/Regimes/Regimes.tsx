@@ -7,9 +7,10 @@ import { Regime } from "../../../../types/IRegime"
 interface RegimesProps {
   currentRegime: Regime
   onRegimeChange: (regime: Regime) => void
+  disabled?: boolean // Добавлено свойство disabled
 }
 
-const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange }) => {
+const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange, disabled = false }) => {
   const { isAuthenticated } = useAuth()
   const { t } = useTranslation()
 
@@ -20,10 +21,15 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange }) => {
 
   const handleRegimeChange = useCallback(
     (regime: Regime) => {
-      if (!isAuthenticated) return
+      if (!isAuthenticated || disabled) {
+        console.log(
+          "🔒 [Regimes] Component is disabled or not authenticated, ignoring regime change"
+        )
+        return
+      }
       onRegimeChange(regime)
     },
-    [isAuthenticated, onRegimeChange]
+    [isAuthenticated, onRegimeChange, disabled]
   )
 
   const updateBackgroundPosition = useCallback(() => {
@@ -62,12 +68,16 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange }) => {
   }, [currentRegime, isAuthenticated, updateBackgroundPosition])
 
   return (
-    <div className={`${styles.regimes} ${!isAuthenticated ? styles.disabled : ""}`}>
+    <div
+      className={`${styles.regimes} ${!isAuthenticated ? styles.disabled : ""} ${
+        disabled ? styles.disabled : ""
+      }`}
+    >
       <div
         className={styles.body}
         ref={bodyRef}
       >
-        {isAuthenticated && (
+        {isAuthenticated && !disabled && (
           <div
             className={styles.background}
             style={{
@@ -81,14 +91,18 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange }) => {
         <p
           ref={rulesRef}
           onClick={() => handleRegimeChange("rule")}
-          className={`${styles.rules} ${currentRegime === "rule" ? styles.active : ""}`}
+          className={`${styles.rules} ${currentRegime === "rule" ? styles.active : ""} ${
+            disabled ? styles.disabled : ""
+          }`}
         >
           {t("regimeRules")}
         </p>
         <p
           ref={globalRef}
           onClick={() => handleRegimeChange("global")}
-          className={`${styles.global} ${currentRegime === "global" ? styles.active : ""}`}
+          className={`${styles.global} ${currentRegime === "global" ? styles.active : ""} ${
+            disabled ? styles.disabled : ""
+          }`}
         >
           {t("regimeGlobal")}
         </p>

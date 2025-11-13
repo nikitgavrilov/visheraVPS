@@ -12,6 +12,7 @@ interface SelectServerProps {
   loading: boolean
   isEmpty: boolean
   isUnauthorized: boolean
+  disabled?: boolean // Добавлено свойство disabled
 }
 
 const UNAUTHORIZED_ITEM: ISelectableItem = {
@@ -39,10 +40,15 @@ const SelectServer: React.FC<SelectServerProps> = ({
   loading,
   isEmpty,
   isUnauthorized,
+  disabled = false, // Значение по умолчанию
 }) => {
   const { t } = useTranslation()
 
   const handleServerSelect = (item: ISelectableItem) => {
+    if (disabled) {
+      console.log("🔒 [SelectServer] Component is disabled, ignoring server selection")
+      return
+    }
     const selected = servers.find((server: IServer) => server.id === item.id)
     if (selected) {
       console.log("🎯 [SelectServer] Manual server selection:", selected.title)
@@ -100,7 +106,7 @@ const SelectServer: React.FC<SelectServerProps> = ({
       icon: selectedItem.icon,
       content: selectableServers,
       selectedItem,
-      disabled: false,
+      disabled: disabled, // Передаем состояние disabled в Dropdown
     }
   }
 
