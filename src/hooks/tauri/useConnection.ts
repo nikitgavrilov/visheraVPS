@@ -35,14 +35,7 @@ export const useConnection = () => {
 
         validateUri(uri)
 
-        // Уменьшено время ожидания для connect команды
-        const result = await Promise.race([
-          connect(uri, mode),
-          new Promise<VisheraStatus>(
-            (_, reject) => setTimeout(() => reject(new Error("Connection timeout")), 10000) // 10 секунд таймаут
-          ),
-        ])
-
+        const result = await connect(uri, mode)
         console.log("✅ [useConnection] Connect result:", result)
 
         return result
@@ -63,14 +56,7 @@ export const useConnection = () => {
       setDisconnecting(true)
       console.log("🔄 [useConnection] Attempting to disconnect")
 
-      // Уменьшено время ожидания для disconnect команды
-      const result = await Promise.race([
-        disconnect(),
-        new Promise<VisheraStatus>(
-          (_, reject) => setTimeout(() => reject(new Error("Disconnect timeout")), 5000) // 5 секунд таймаут
-        ),
-      ])
-
+      const result = await disconnect()
       console.log("✅ [useConnection] Disconnect result:", result)
 
       return result

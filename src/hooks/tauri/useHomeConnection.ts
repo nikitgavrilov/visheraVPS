@@ -1,4 +1,3 @@
-// hooks/tauri/useHomeConnection.ts
 import { useCallback, useMemo, useEffect, useRef, useReducer } from "react"
 import { IServer } from "../../types/IServer"
 import { Regime } from "../../types/IRegime"
@@ -209,7 +208,6 @@ export const useHomeConnection = (currentRegime: Regime) => {
 
         // Ждем немного чтобы убедиться что отключение завершено
         await new Promise(resolve => setTimeout(resolve, 1000))
-
         if (signal.aborted) {
           console.log("⏹️ [useHomeConnection] Operation aborted after disconnect")
           return
@@ -247,7 +245,7 @@ export const useHomeConnection = (currentRegime: Regime) => {
     [disconnect, connectWithRetry, generateCustomRuleConfig, refetchStatus]
   )
 
-  // Основная функция для выполнения подключения (для обычного подключения)
+  // Основная функция для выполнения подключения
   const performConnection = useCallback(
     async (server: IServer, mode: "rule" | "global" | "custom") => {
       console.log("🔄 [useHomeConnection] Performing connection...", {
@@ -302,7 +300,6 @@ export const useHomeConnection = (currentRegime: Regime) => {
         dispatch({ type: "SET_RECONNECTING", payload: true })
         console.log("🔄 [useHomeConnection] Performing auto-reconnect...")
 
-        // Используем принудительное переподключение для смены сервера
         await performForceReconnect(selectedServer, actualMode)
 
         console.log("✅ [useHomeConnection] Auto-reconnect completed successfully")
