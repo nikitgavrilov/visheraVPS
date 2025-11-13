@@ -18,14 +18,14 @@ interface HomeConnectionState {
 }
 
 type HomeConnectionAction =
-  | { type: 'SET_SERVER'; payload: IServer | null }
-  | { type: 'SET_VALIDATION_ERROR'; payload: string | null }
-  | { type: 'SET_RECONNECTING'; payload: boolean }
-  | { type: 'SET_POWER_BUTTON_DISABLED'; payload: boolean }
-  | { type: 'INCREMENT_ATTEMPTS' }
-  | { type: 'RESET_ATTEMPTS' }
-  | { type: 'SET_LAST_ERROR'; payload: string | null }
-  | { type: 'RESET_STATE' }
+  | { type: "SET_SERVER"; payload: IServer | null }
+  | { type: "SET_VALIDATION_ERROR"; payload: string | null }
+  | { type: "SET_RECONNECTING"; payload: boolean }
+  | { type: "SET_POWER_BUTTON_DISABLED"; payload: boolean }
+  | { type: "INCREMENT_ATTEMPTS" }
+  | { type: "RESET_ATTEMPTS" }
+  | { type: "SET_LAST_ERROR"; payload: string | null }
+  | { type: "RESET_STATE" }
 
 const initialState: HomeConnectionState = {
   selectedServer: null,
@@ -36,23 +36,26 @@ const initialState: HomeConnectionState = {
   lastConnectionError: null,
 }
 
-const homeConnectionReducer = (state: HomeConnectionState, action: HomeConnectionAction): HomeConnectionState => {
+const homeConnectionReducer = (
+  state: HomeConnectionState,
+  action: HomeConnectionAction
+): HomeConnectionState => {
   switch (action.type) {
-    case 'SET_SERVER':
+    case "SET_SERVER":
       return { ...state, selectedServer: action.payload }
-    case 'SET_VALIDATION_ERROR':
+    case "SET_VALIDATION_ERROR":
       return { ...state, validationError: action.payload }
-    case 'SET_RECONNECTING':
+    case "SET_RECONNECTING":
       return { ...state, isReconnecting: action.payload }
-    case 'SET_POWER_BUTTON_DISABLED':
+    case "SET_POWER_BUTTON_DISABLED":
       return { ...state, isPowerButtonDisabled: action.payload }
-    case 'INCREMENT_ATTEMPTS':
+    case "INCREMENT_ATTEMPTS":
       return { ...state, connectionAttempts: state.connectionAttempts + 1 }
-    case 'RESET_ATTEMPTS':
+    case "RESET_ATTEMPTS":
       return { ...state, connectionAttempts: 0 }
-    case 'SET_LAST_ERROR':
+    case "SET_LAST_ERROR":
       return { ...state, lastConnectionError: action.payload }
-    case 'RESET_STATE':
+    case "RESET_STATE":
       return initialState
     default:
       return state
@@ -61,7 +64,14 @@ const homeConnectionReducer = (state: HomeConnectionState, action: HomeConnectio
 
 export const useHomeConnection = (currentRegime: Regime) => {
   const [state, dispatch] = useReducer(homeConnectionReducer, initialState)
-  const { selectedServer, validationError, isReconnecting, isPowerButtonDisabled, connectionAttempts, lastConnectionError } = state
+  const {
+    selectedServer,
+    validationError,
+    isReconnecting,
+    isPowerButtonDisabled,
+    connectionAttempts,
+    lastConnectionError,
+  } = state
 
   const { connect, disconnect, connecting, disconnecting, connectionError } = useConnection()
   const { status, loading: statusLoading, refetch: refetchStatus } = useAppStatus()
@@ -91,31 +101,34 @@ export const useHomeConnection = (currentRegime: Regime) => {
   // Функция валидации параметров подключения
   const validateConnectionParams = useCallback((): boolean => {
     if (!selectedServer) {
-      dispatch({ type: 'SET_VALIDATION_ERROR', payload: "No server selected" })
+      dispatch({ type: "SET_VALIDATION_ERROR", payload: "No server selected" })
       return false
     }
 
     if (!selectedServer.uri) {
-      dispatch({ type: 'SET_VALIDATION_ERROR', payload: "Selected server has no URI" })
+      dispatch({ type: "SET_VALIDATION_ERROR", payload: "Selected server has no URI" })
       return false
     }
 
     if (!selectedServer.uri.startsWith("vless://")) {
-      dispatch({ type: 'SET_VALIDATION_ERROR', payload: "Invalid server URI format. Must start with 'vless://'" })
+      dispatch({
+        type: "SET_VALIDATION_ERROR",
+        payload: "Invalid server URI format. Must start with 'vless://'",
+      })
       return false
     }
 
     if (!currentRegime) {
-      dispatch({ type: 'SET_VALIDATION_ERROR', payload: "No regime selected" })
+      dispatch({ type: "SET_VALIDATION_ERROR", payload: "No regime selected" })
       return false
     }
 
     if (actualMode === "custom" && !isCustomModeActive()) {
-      dispatch({ type: 'SET_VALIDATION_ERROR', payload: "Custom rule configuration is not active" })
+      dispatch({ type: "SET_VALIDATION_ERROR", payload: "Custom rule configuration is not active" })
       return false
     }
 
-    dispatch({ type: 'SET_VALIDATION_ERROR', payload: null })
+    dispatch({ type: "SET_VALIDATION_ERROR", payload: null })
     return true
   }, [selectedServer, currentRegime, actualMode, isCustomModeActive])
 
@@ -128,11 +141,11 @@ export const useHomeConnection = (currentRegime: Regime) => {
       }
 
       try {
-        dispatch({ type: 'SET_POWER_BUTTON_DISABLED', payload: true })
+        dispatch({ type: "SET_POWER_BUTTON_DISABLED", payload: true })
         console.log("🔒 [useHomeConnection] Locking power button")
         return await operation()
       } finally {
-        dispatch({ type: 'SET_POWER_BUTTON_DISABLED', payload: false })
+        dispatch({ type: "SET_POWER_BUTTON_DISABLED", payload: false })
         console.log("🔓 [useHomeConnection] Unlocking power button")
       }
     },
@@ -140,35 +153,36 @@ export const useHomeConnection = (currentRegime: Regime) => {
   )
 
   // Функция для подключения с повторными попытками
-  const connectWithRetry = useCallback(async (
-    uri: string, 
-    mode: "rule" | "global" | "custom", 
-    maxRetries = 3
-  ) => {
-    for (let attempt = 1; attempt <= maxRetries; attempt++) {
-      try {
-        console.log(`🔄 [useHomeConnection] Connection attempt ${attempt}/${maxRetries}`)
-        const result = await connect(uri, mode)
-        dispatch({ type: 'RESET_ATTEMPTS' })
-        dispatch({ type: 'SET_LAST_ERROR', payload: null })
-        return result
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : "Connection failed"
-        dispatch({ type: 'INCREMENT_ATTEMPTS' })
-        dispatch({ type: 'SET_LAST_ERROR', payload: errorMessage })
-        
-        if (attempt === maxRetries) {
-          console.error(`❌ [useHomeConnection] All connection attempts failed after ${maxRetries} retries`)
-          throw error
+  const connectWithRetry = useCallback(
+    async (uri: string, mode: "rule" | "global" | "custom", maxRetries = 3) => {
+      for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        try {
+          console.log(`🔄 [useHomeConnection] Connection attempt ${attempt}/${maxRetries}`)
+          const result = await connect(uri, mode)
+          dispatch({ type: "RESET_ATTEMPTS" })
+          dispatch({ type: "SET_LAST_ERROR", payload: null })
+          return result
+        } catch (error) {
+          const errorMessage = error instanceof Error ? error.message : "Connection failed"
+          dispatch({ type: "INCREMENT_ATTEMPTS" })
+          dispatch({ type: "SET_LAST_ERROR", payload: errorMessage })
+
+          if (attempt === maxRetries) {
+            console.error(
+              `❌ [useHomeConnection] All connection attempts failed after ${maxRetries} retries`
+            )
+            throw error
+          }
+
+          // Экспоненциальная задержка между попытками
+          const delay = Math.min(1000 * Math.pow(2, attempt - 1), 10000)
+          console.log(`⏳ [useHomeConnection] Retrying in ${delay}ms...`)
+          await new Promise(resolve => setTimeout(resolve, delay))
         }
-        
-        // Экспоненциальная задержка между попытками
-        const delay = Math.min(1000 * Math.pow(2, attempt - 1), 10000)
-        console.log(`⏳ [useHomeConnection] Retrying in ${delay}ms...`)
-        await new Promise(resolve => setTimeout(resolve, delay))
       }
-    }
-  }, [connect])
+    },
+    [connect]
+  )
 
   // Функция для принудительного переподключения с отключением и подключением
   const performForceReconnect = useCallback(
@@ -195,7 +209,7 @@ export const useHomeConnection = (currentRegime: Regime) => {
 
         // Ждем немного чтобы убедиться что отключение завершено
         await new Promise(resolve => setTimeout(resolve, 1000))
-        
+
         if (signal.aborted) {
           console.log("⏹️ [useHomeConnection] Operation aborted after disconnect")
           return
@@ -257,7 +271,7 @@ export const useHomeConnection = (currentRegime: Regime) => {
 
       // Выполняем подключение с новыми параметрами и повторными попытками
       await connectWithRetry(server.uri, mode)
-      
+
       if (signal.aborted) {
         console.log("⏹️ [useHomeConnection] Operation aborted after connect")
         return
@@ -285,7 +299,7 @@ export const useHomeConnection = (currentRegime: Regime) => {
 
       try {
         reconnectInProgressRef.current = true
-        dispatch({ type: 'SET_RECONNECTING', payload: true })
+        dispatch({ type: "SET_RECONNECTING", payload: true })
         console.log("🔄 [useHomeConnection] Performing auto-reconnect...")
 
         // Используем принудительное переподключение для смены сервера
@@ -297,7 +311,7 @@ export const useHomeConnection = (currentRegime: Regime) => {
         await refetchStatus()
         throw error
       } finally {
-        dispatch({ type: 'SET_RECONNECTING', payload: false })
+        dispatch({ type: "SET_RECONNECTING", payload: false })
         reconnectInProgressRef.current = false
       }
     })
@@ -320,13 +334,16 @@ export const useHomeConnection = (currentRegime: Regime) => {
   }, [])
 
   // Установка сервера с валидацией
-  const setSelectedServer = useCallback((server: IServer | null) => {
-    dispatch({ type: 'SET_SERVER', payload: server })
-    // Сбрасываем ошибки при смене сервера
-    if (server && state.validationError) {
-      dispatch({ type: 'SET_VALIDATION_ERROR', payload: null })
-    }
-  }, [state.validationError])
+  const setSelectedServer = useCallback(
+    (server: IServer | null) => {
+      dispatch({ type: "SET_SERVER", payload: server })
+      // Сбрасываем ошибки при смене сервера
+      if (server && state.validationError) {
+        dispatch({ type: "SET_VALIDATION_ERROR", payload: null })
+      }
+    },
+    [state.validationError]
+  )
 
   // Автоматически выбираем первый сервер при изменении списка серверов или аутентификации
   useEffect(() => {
