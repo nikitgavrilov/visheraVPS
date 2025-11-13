@@ -172,7 +172,7 @@ pub async fn connect(uri: String, mode: String) -> Result<VisheraStatus, String>
 
     let routing_mode = match mode.as_str() {
         "global" => RoutingMode::Global,
-        "rule" => RoutingMode::Rule,
+        "custom ru" => RoutingMode::CustomRu,
         "custom" => RoutingMode::Custom,
         _ => return Err("Invalid routing mode".to_string()),
     };
@@ -287,7 +287,7 @@ pub async fn connect_to_location(location: String, mode: String) -> Result<Vishe
     let auth_manager = get_auth_manager();
     let routing_mode = match mode.as_str() {
         "global" => RoutingMode::Global,
-        "rule" => RoutingMode::Rule,
+        "custom ru" => RoutingMode::CustomRu,
         "custom" => RoutingMode::Custom,
         _ => return Err("Invalid routing mode".to_string()),
     };

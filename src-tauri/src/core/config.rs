@@ -8,8 +8,8 @@ use url::Url;
 
 // Разрешённые имена файлов правил (allowlist)
 pub const ALLOWED_RULE_FILES: &[&str] = &[
-    "rule_set_russia.json",
-    "custom_rule_set.json",
+    "custom_routing_ru.json",
+    "custom_routing.json",
     "gaming_rules.json",
     "streaming_rules.json",
 ];
@@ -36,7 +36,7 @@ static FALLBACK_PROXY_SERVERS: &[&str] = &[
 #[derive(Clone, Copy, PartialEq, Debug, Deserialize, Serialize)]
 pub enum RoutingMode {
     Global,
-    Rule,
+    CustomRu,
     Custom,
 }
 
@@ -45,7 +45,7 @@ impl std::str::FromStr for RoutingMode {
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
             "global" => Ok(RoutingMode::Global),
-            "rule" => Ok(RoutingMode::Rule),
+            "custom ru" => Ok(RoutingMode::CustomRu),
             "custom" => Ok(RoutingMode::Custom),
             _ => Err(format!("Unknown routing mode: {}", s)),
         }
@@ -56,7 +56,7 @@ impl std::fmt::Display for RoutingMode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             RoutingMode::Global => write!(f, "global"),
-            RoutingMode::Rule => write!(f, "rule"),
+            RoutingMode::CustomRu => write!(f, "custom ru"),
             RoutingMode::Custom => write!(f, "custom"),
         }
     }
@@ -204,8 +204,8 @@ impl VisheraConfig {
         Ok(VisheraConfig {
             proxy: serde_json::Value::Object(outbound),
             routing_mode: RoutingMode::Global,
-            rule_set_path: Some("rule_set_russia.json".to_string()),
-            custom_rule_set_path: Some("custom_rule_set.json".to_string()),
+            rule_set_path: Some("custom_routing_ru.json".to_string()),
+            custom_rule_set_path: Some("custom_routing.json".to_string()),
             dns_config: Some(optimized_dns),
             dns_scan_result: Some(dns_scan_result),
         })
@@ -215,11 +215,11 @@ impl VisheraConfig {
         self.validate()?;
         let (route_rules, final_outbound) = match self.routing_mode {
             RoutingMode::Global => (self.generate_global_rules(), "proxy".to_string()),
-            RoutingMode::Rule => {
+            RoutingMode::CustomRu => {
                 let rule_path = self
                     .rule_set_path
                     .as_deref()
-                    .unwrap_or("rule_set_russia.json");
+                    .unwrap_or("custom_routing_ru.json");
                 validate_rule_filename(rule_path)?;
                 self.generate_rule_rules(rule_path)?
             }
@@ -227,7 +227,7 @@ impl VisheraConfig {
                 let custom_path = self
                     .custom_rule_set_path
                     .as_deref()
-                    .unwrap_or("custom_rule_set.json");
+                    .unwrap_or("custom_routing.json");
                 validate_rule_filename(custom_path)?;
                 self.generate_rule_rules(custom_path)?
             }
@@ -466,11 +466,11 @@ impl VisheraConfig {
         }
 
         match self.routing_mode {
-            RoutingMode::Rule => {
+            RoutingMode::CustomRu => {
                 let path = self
                     .rule_set_path
                     .as_deref()
-                    .unwrap_or("rule_set_russia.json");
+                    .unwrap_or("custom_routing_ru.json");
                 validate_rule_filename(path)?;
                 if !Path::new(path).exists() {
                     return Err(VisheraError::InvalidConfig(format!(
@@ -483,7 +483,7 @@ impl VisheraConfig {
                 let path = self
                     .custom_rule_set_path
                     .as_deref()
-                    .unwrap_or("custom_rule_set.json");
+                    .unwrap_or("custom_routing.json");
                 validate_rule_filename(path)?;
                 if !Path::new(path).exists() {
                     return Err(VisheraError::InvalidConfig(format!(

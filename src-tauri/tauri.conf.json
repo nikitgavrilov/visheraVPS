@@ -37,9 +37,9 @@
     ],
     "resources": [
       "resources/**/*",
-      "../process_rules.json",
-      "../rule_set_russia.json",
-      "../custom_rule_set.json"
+      "../process_routing.json",
+      "../custom_routing_ru.json",
+      "../custom_routing.json"
     ],
     "windows": {
       "webviewInstallMode": {
