@@ -8,6 +8,7 @@ interface CustomInputProps {
   onChange: (e: ChangeEvent<HTMLInputElement>) => void
   disabled: boolean
   error?: string
+  maxLength?: number
 }
 
 const CustomInput: React.FC<CustomInputProps> = ({
@@ -17,6 +18,7 @@ const CustomInput: React.FC<CustomInputProps> = ({
   onChange,
   disabled,
   error,
+  maxLength,
 }) => {
   return (
     <div className={styles.container}>
@@ -30,6 +32,9 @@ const CustomInput: React.FC<CustomInputProps> = ({
         onChange={onChange}
         disabled={disabled}
         aria-invalid={!!error}
+        maxLength={maxLength}
+        pattern="[a-zA-Z0-9]*"
+        title="Only letters and numbers are allowed"
       />
       {error && (
         <span

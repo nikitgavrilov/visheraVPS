@@ -56,6 +56,19 @@
   font-weight: 500;
 }
 
+.characterCounter {
+  position: absolute;
+  right: 12px;
+  bottom: -20px;
+  font-size: 12px;
+  color: var(--text-color);
+  opacity: 0.7;
+
+  .input.error ~ & {
+    color: var(--red-color, #f44336);
+  }
+}
+
 // Стиль для скрытых элементов доступности
 .visually-hidden {
   position: absolute;
