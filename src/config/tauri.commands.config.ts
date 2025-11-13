@@ -1,3 +1,4 @@
+// tauri.commands.config.ts
 import { invoke } from "@tauri-apps/api/core"
 
 export interface ConnectRequest {
@@ -18,13 +19,14 @@ export interface VisheraStatus {
   diagnostics?: string
 }
 
-export type ConnectionMode = "global" | "rule" | "custom"
+// Обновлен тип ConnectionMode
+export type ConnectionMode = "global" | "custom ru" | "custom"
 
 export interface UserSession {
   user_id: string
   user_key: string
   subscription_valid_until: string
-  servers: Record<string, string> // Изменено на динамическую хэш-мапу
+  servers: Record<string, string>
   authenticated_at: string
 }
 
@@ -71,8 +73,8 @@ export const generateAdvancedRuleConfig = (
     ipCidrs,
   })
 
-// Основные команды подключения
-export const connect = (uri: string, mode: string): Promise<VisheraStatus> =>
+// Основные команды подключения - обновлены типы параметров mode
+export const connect = (uri: string, mode: ConnectionMode): Promise<VisheraStatus> =>
   invoke("connect", { uri, mode })
 
 export const disconnect = (): Promise<VisheraStatus> => invoke("disconnect")
@@ -92,7 +94,7 @@ export const logoutUser = (): Promise<boolean> => invoke("logout_user")
 export const getAvailableLocations = (): Promise<[string, string][]> =>
   invoke("get_available_locations")
 
-export const connectToLocation = (location: string, mode: string): Promise<VisheraStatus> =>
+export const connectToLocation = (location: string, mode: ConnectionMode): Promise<VisheraStatus> =>
   invoke("connect_to_location", { location, mode })
 
 export const getSubscriptionInfo = (): Promise<[string, string, number]> =>

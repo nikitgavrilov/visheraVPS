@@ -40,6 +40,7 @@ const Home: React.FC = () => {
         loading={serversLoading}
         isEmpty={isEmpty}
         isUnauthorized={isUnauthorized}
+        disabled={isConnecting} // Добавляем блокировку
       />
       <PowerButton
         isConnected={status?.connected || false}
@@ -51,6 +52,7 @@ const Home: React.FC = () => {
       <Regimes
         currentRegime={currentRegime}
         onRegimeChange={handleRegimeChange}
+        disabled={isConnecting} // Добавляем блокировку
       />
 
       {errorMessage && (

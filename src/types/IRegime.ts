@@ -1,1 +1,1 @@
-export type Regime = "rule" | "global"
+export type Regime = "custom ru" | "global"

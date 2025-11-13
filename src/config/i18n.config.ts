@@ -23,7 +23,7 @@ i18n.use(initReactI18next).init({
         subscriptionDaysLeft: "Days Left",
         // info block
         // regimes block
-        regimeRules: "Rules",
+        regimeCustom: "Custom",
         regimeGlobal: "Global",
         // regimes block
         // select server block
@@ -64,8 +64,8 @@ i18n.use(initReactI18next).init({
         subscriptionDaysLeft: "Конец подписки",
         // info block
         // regimes block
-        regimeRules: "Правила",
-        regimeGlobal: "Глобально",
+        regimeCustom: "Ручной",
+        regimeGlobal: "Глобальный",
         // regimes block
         // select server block
         selectServer: "Выбрать сервер",

@@ -1,3 +1,4 @@
+// hooks/useRegimeStorage.ts
 import { useCallback } from "react"
 import { Regime } from "../types/IRegime"
 import useLocalStorageState from "./useLocalStorage"

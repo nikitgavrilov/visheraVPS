@@ -1,3 +1,4 @@
+// Regimes.tsx
 import React, { useState, useRef, useEffect, useCallback } from "react"
 import styles from "./Regimes.module.scss"
 import { useTranslation } from "react-i18next"
@@ -7,23 +8,24 @@ import { Regime } from "../../../../types/IRegime"
 interface RegimesProps {
   currentRegime: Regime
   onRegimeChange: (regime: Regime) => void
+  disabled?: boolean // Добавляем пропс disabled
 }
 
-const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange }) => {
+const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange, disabled = false }) => {
   const { isAuthenticated } = useAuth()
   const { t } = useTranslation()
 
   const bodyRef = useRef<HTMLDivElement>(null)
-  const rulesRef = useRef<HTMLParagraphElement>(null)
+  const customRuRef = useRef<HTMLParagraphElement>(null)
   const globalRef = useRef<HTMLParagraphElement>(null)
   const [backgroundPosition, setBackgroundPosition] = useState({ left: 0, width: 0, height: 0 })
 
   const handleRegimeChange = useCallback(
     (regime: Regime) => {
-      if (!isAuthenticated) return
+      if (!isAuthenticated || disabled) return // Добавляем проверку на disabled
       onRegimeChange(regime)
     },
-    [isAuthenticated, onRegimeChange]
+    [isAuthenticated, onRegimeChange, disabled] // Добавляем disabled в зависимости
   )
 
   const updateBackgroundPosition = useCallback(() => {
@@ -32,8 +34,8 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange }) => {
     const bodyRect = bodyRef.current.getBoundingClientRect()
     let targetElement: HTMLElement | null = null
 
-    if (currentRegime === "rule" && rulesRef.current) {
-      targetElement = rulesRef.current
+    if (currentRegime === "custom ru" && customRuRef.current) {
+      targetElement = customRuRef.current
     } else if (currentRegime === "global" && globalRef.current) {
       targetElement = globalRef.current
     }
@@ -62,7 +64,11 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange }) => {
   }, [currentRegime, isAuthenticated, updateBackgroundPosition])
 
   return (
-    <div className={`${styles.regimes} ${!isAuthenticated ? styles.disabled : ""}`}>
+    <div
+      className={`${styles.regimes} ${!isAuthenticated ? styles.disabled : ""} ${
+        disabled ? styles.operationDisabled : ""
+      }`}
+    >
       <div
         className={styles.body}
         ref={bodyRef}
@@ -79,11 +85,11 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange }) => {
         )}
 
         <p
-          ref={rulesRef}
-          onClick={() => handleRegimeChange("rule")}
-          className={`${styles.rules} ${currentRegime === "rule" ? styles.active : ""}`}
+          ref={customRuRef}
+          onClick={() => handleRegimeChange("custom ru")}
+          className={`${styles.customRu} ${currentRegime === "custom ru" ? styles.active : ""}`}
         >
-          {t("regimeRules")}
+          {t("regimeCustom")}
         </p>
         <p
           ref={globalRef}

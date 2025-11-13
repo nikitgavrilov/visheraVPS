@@ -1,5 +1,11 @@
+// hooks/tauri/useConnection.ts
 import { useState, useCallback } from "react"
-import { connect, disconnect, VisheraStatus } from "../../config/tauri.commands.config"
+import {
+  connect,
+  disconnect,
+  VisheraStatus,
+  ConnectionMode,
+} from "../../config/tauri.commands.config"
 
 type ConnectionError = string | null
 
@@ -23,7 +29,7 @@ export const useConnection = () => {
   const [connectionError, setConnectionError] = useState<ConnectionError>(null)
 
   const handleConnect = useCallback(
-    async (uri: string, mode: "rule" | "global" | "custom"): Promise<VisheraStatus> => {
+    async (uri: string, mode: ConnectionMode): Promise<VisheraStatus> => {
       try {
         setConnecting(true)
         setConnectionError(null)

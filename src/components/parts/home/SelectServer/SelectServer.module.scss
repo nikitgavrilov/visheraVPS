@@ -1,5 +1,15 @@
 .selectServer {
   color: var(--text-color);
+
+  &.operationDisabled {
+    opacity: 0.5;
+    pointer-events: none;
+    cursor: not-allowed;
+
+    .title {
+      cursor: not-allowed;
+    }
+  }
 }
 
 .title {
