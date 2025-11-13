@@ -8,11 +8,7 @@ import { Regime } from "../../../../types/IRegime"
 interface RegimesProps {
   currentRegime: Regime
   onRegimeChange: (regime: Regime) => void
-<<<<<<< HEAD
-  disabled?: boolean // Добавлено свойство disabled
-=======
   disabled?: boolean // Добавляем пропс disabled
->>>>>>> test-backend
 }
 
 const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange, disabled = false }) => {
@@ -26,22 +22,10 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange, disabl
 
   const handleRegimeChange = useCallback(
     (regime: Regime) => {
-<<<<<<< HEAD
-      if (!isAuthenticated || disabled) {
-        console.log(
-          "🔒 [Regimes] Component is disabled or not authenticated, ignoring regime change"
-        )
-        return
-      }
-      onRegimeChange(regime)
-    },
-    [isAuthenticated, onRegimeChange, disabled]
-=======
       if (!isAuthenticated || disabled) return // Добавляем проверку на disabled
       onRegimeChange(regime)
     },
     [isAuthenticated, onRegimeChange, disabled] // Добавляем disabled в зависимости
->>>>>>> test-backend
   )
 
   const updateBackgroundPosition = useCallback(() => {
@@ -82,11 +66,7 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange, disabl
   return (
     <div
       className={`${styles.regimes} ${!isAuthenticated ? styles.disabled : ""} ${
-<<<<<<< HEAD
-        disabled ? styles.disabled : ""
-=======
         disabled ? styles.operationDisabled : ""
->>>>>>> test-backend
       }`}
     >
       <div
@@ -105,17 +85,9 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange, disabl
         )}
 
         <p
-<<<<<<< HEAD
-          ref={rulesRef}
-          onClick={() => handleRegimeChange("rule")}
-          className={`${styles.rules} ${currentRegime === "rule" ? styles.active : ""} ${
-            disabled ? styles.disabled : ""
-          }`}
-=======
           ref={customRuRef}
           onClick={() => handleRegimeChange("custom ru")}
           className={`${styles.customRu} ${currentRegime === "custom ru" ? styles.active : ""}`}
->>>>>>> test-backend
         >
           {t("regimeCustom")}
         </p>

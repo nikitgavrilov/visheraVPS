@@ -154,11 +154,7 @@ export const useHomeConnection = (currentRegime: Regime) => {
 
   // Функция для подключения с повторными попытками
   const connectWithRetry = useCallback(
-<<<<<<< HEAD
-    async (uri: string, mode: "rule" | "global" | "custom", maxRetries = 3) => {
-=======
     async (uri: string, mode: ConnectionMode, maxRetries = 3) => {
->>>>>>> test-backend
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
           console.log(`🔄 [useHomeConnection] Connection attempt ${attempt}/${maxRetries}`)
@@ -213,10 +209,6 @@ export const useHomeConnection = (currentRegime: Regime) => {
 
         // Ждем немного чтобы убедиться что отключение завершено
         await new Promise(resolve => setTimeout(resolve, 1000))
-<<<<<<< HEAD
-=======
-
->>>>>>> test-backend
         if (signal.aborted) {
           console.log("⏹️ [useHomeConnection] Operation aborted after disconnect")
           return

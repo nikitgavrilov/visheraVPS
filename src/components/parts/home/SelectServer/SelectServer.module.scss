@@ -1,11 +1,4 @@
 .selectServer {
-<<<<<<< HEAD
-  position: relative;
-
-  &.disabled {
-    opacity: 0.6;
-    pointer-events: none;
-=======
   color: var(--text-color);
 
   &.operationDisabled {
@@ -16,7 +9,6 @@
     .title {
       cursor: not-allowed;
     }
->>>>>>> test-backend
   }
 }
 
