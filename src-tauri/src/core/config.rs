@@ -7,12 +7,7 @@ use std::path::Path;
 use url::Url;
 
 // Разрешённые имена файлов правил (allowlist)
-pub const ALLOWED_RULE_FILES: &[&str] = &[
-    "custom_routing_ru.json",
-    "custom_routing.json",
-    "gaming_rules.json",
-    "streaming_rules.json",
-];
+pub const ALLOWED_RULE_FILES: &[&str] = &["custom_routing_ru.json", "custom_routing.json"];
 
 // Статические строки для fallback конфигурации
 static FALLBACK_DIRECT_SERVERS: &[&str] = &[

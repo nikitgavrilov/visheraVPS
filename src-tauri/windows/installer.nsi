@@ -1,3 +1,5 @@
+[file name]: installer.nsi
+[file content begin]
 !include MUI2.nsh
 !include x64.nsh
 !include LogicLib.nsh
@@ -11,6 +13,9 @@ Name "${APP_NAME}"
 OutFile "${APP_NAME}-setup.exe"
 InstallDir "$PROGRAMFILES64\${APP_NAME}"
 RequestExecutionLevel admin
+
+; ⚡ ДОБАВЛЕНО: Переменные для временных файлов
+Var TempDependenciesDir
 
 Function .onInit
     ; Проверка системных требований
@@ -33,6 +38,12 @@ Function .onInit
         MessageBox MB_OK|MB_ICONSTOP "Для установки требуются права администратора."
         Abort
     ${EndIf}
+    
+    ; ⚡ ДОБАВЛЕНО: Создаем уникальную временную папку для зависимостей
+    InitPluginsDir
+    GetTempFileName $TempDependenciesDir
+    Delete $TempDependenciesDir
+    CreateDirectory $TempDependenciesDir
 FunctionEnd
 
 !insertmacro MUI_PAGE_WELCOME
@@ -57,12 +68,12 @@ Section "Main Application" SEC01
     File /r "..\target\release\*.exe"
     File /r "..\target\release\*.dll"
     
-    ; Копируем конфигурационные файлы в КОРЕНЬ установки
-    File "..\..\process_rules.json"
-    File "..\..\rule_set_russia.json" 
-    File "..\..\custom_rule_set.json"
+    ; ⚡ ИЗМЕНЕНО: Новые имена конфигурационных файлов
+    File "..\..\process_routing.json"
+    File "..\..\custom_routing_ru.json" 
+    File "..\..\custom_routing.json"
     
-    ; Копируем sing-box
+    ; Копируем sing-box (только исполняемый файл)
     File "resources\sing-box.exe"
     
     ; Копируем служебные скрипты
@@ -71,6 +82,9 @@ Section "Main Application" SEC01
     File "resources\scripts\diagnostics.bat" 
     File "resources\scripts\repair.bat"
     File "resources\scripts\uninstall_helper.bat"
+    
+    ; ⚡ ДОБАВЛЕНО: Явно запрещаем копирование папки dependencies
+    ; НИКАКИХ файлов из resources\dependencies не должно копироваться в установку!
     
     ; Создаем ярлыки
     CreateDirectory "$SMPROGRAMS\${APP_NAME}"
@@ -104,55 +118,60 @@ Section "Main Application" SEC01
     ; Создаем файл деинсталляции
     WriteUninstaller "$INSTDIR\uninstall.exe"
     
-    ; Проверяем, что файлы правил на месте
+    ; ⚡ ИЗМЕНЕНО: Проверяем новые имена файлов правил
     DetailPrint "Проверка конфигурационных файлов..."
-    IfFileExists "$INSTDIR\rule_set_russia.json" +3 0
-    MessageBox MB_OK|MB_ICONEXCLAMATION "Внимание: rule_set_russia.json не найден! Маршрутизация может работать некорректно."
+    IfFileExists "$INSTDIR\custom_routing_ru.json" +3 0
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Внимание: custom_routing_ru.json не найден! Маршрутизация может работать некорректно."
     
-    IfFileExists "$INSTDIR\process_rules.json" +3 0
-    MessageBox MB_OK|MB_ICONEXCLAMATION "Внимание: process_rules.json не найден! Правила для процессов могут работать некорректно."
+    IfFileExists "$INSTDIR\process_routing.json" +3 0
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Внимание: process_routing.json не найден! Правила для процессов могут работать некорректно."
     
 SectionEnd
 
 Function InstallDependencies
-    ; Создаем временную директорию для зависимостей
-    InitPluginsDir
-    SetOutPath "$PLUGINSDIR"
+    ; ⚡ ИЗМЕНЕНО: Используем отдельную временную папку для зависимостей
+    SetOutPath "$TempDependenciesDir"
     
     ; 1. Установка Visual C++ Redistributable
     DetailPrint "Установка Visual C++ Redistributable..."
-    File "/oname=$PLUGINSDIR\vcredist.exe" "resources\dependencies\VC_redist.x64.exe"
-    ExecWait '"$PLUGINSDIR\vcredist.exe" /install /quiet /norestart' $0
+    ; ⚡ ИЗМЕНЕНО: Копируем установщик напрямую из исходного расположения во временную папку
+    File "/oname=$TempDependenciesDir\vcredist.exe" "resources\dependencies\VC_redist.x64.exe"
+    ExecWait '"$TempDependenciesDir\vcredist.exe" /install /quiet /norestart' $0
     ${If} $0 != 0
         MessageBox MB_OK|MB_ICONEXCLAMATION "Внимание: Visual C++ Redistributable установился с ошибками. Приложение может работать нестабильно."
     ${Else}
         DetailPrint "Visual C++ Redistributable успешно установлен"
     ${EndIf}
     
+    ; ⚡ ДОБАВЛЕНО: Удаляем установщик сразу после установки
+    Delete "$TempDependenciesDir\vcredist.exe"
+    
     ; 2. Установка .NET Framework 4.8 (если не установлен)
     ReadRegDWORD $0 HKLM "SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" "Release"
     ${If} $0 < 528040
         DetailPrint "Установка .NET Framework 4.8..."
-        File "/oname=$PLUGINSDIR\ndp48.exe" "resources\dependencies\ndp48-web.exe"
-        ExecWait '"$PLUGINSDIR\ndp48.exe" /q /norestart' $0
+        File "/oname=$TempDependenciesDir\ndp48.exe" "resources\dependencies\ndp48-web.exe"
+        ExecWait '"$TempDependenciesDir\ndp48.exe" /q /norestart' $0
         ${If} $0 != 0
             MessageBox MB_OK|MB_ICONEXCLAMATION "Внимание: .NET Framework установился с ошибками. Некоторые функции могут быть недоступны."
         ${Else}
             DetailPrint ".NET Framework успешно установлен"
         ${EndIf}
+        ; ⚡ ДОБАВЛЕНО: Удаляем установщик сразу после установки
+        Delete "$TempDependenciesDir\ndp48.exe"
     ${Else}
         DetailPrint ".NET Framework уже установлен"
     ${EndIf}
     
     ; 3. Установка WireGuard для TUN драйвера
     DetailPrint "Установка TUN/TAP драйвера WireGuard..."
-    File "/oname=$PLUGINSDIR\wireguard.exe" "resources\dependencies\wireguard-installer.exe"
+    File "/oname=$TempDependenciesDir\wireguard.exe" "resources\dependencies\wireguard-installer.exe"
     
     ; Проверяем, установлен ли уже WireGuard
     ReadRegStr $0 HKLM "SOFTWARE\WireGuard" "Version"
     ${If} $0 == ""
         ; WireGuard не установлен, устанавливаем
-        ExecWait '"$PLUGINSDIR\wireguard.exe" /quiet /norestart' $0
+        ExecWait '"$TempDependenciesDir\wireguard.exe" /quiet /norestart' $0
         ${If} $0 != 0
             MessageBox MB_OK|MB_ICONEXCLAMATION "Внимание: TUN/TAP драйвер установился с ошибками. VPN функции будут недоступны."
         ${Else}
@@ -161,14 +180,16 @@ Function InstallDependencies
     ${Else}
         DetailPrint "TUN/TAP драйвер уже установлен (версия: $0)"
     ${EndIf}
+    ; ⚡ ДОБАВЛЕНО: Удаляем установщик WireGuard
+    Delete "$TempDependenciesDir\wireguard.exe"
     
     ; 4. Установка Microsoft Edge WebView2 Runtime
     DetailPrint "Проверка Microsoft Edge WebView2 Runtime..."
     ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
     ${If} $0 == ""
         DetailPrint "Установка Microsoft Edge WebView2 Runtime..."
-        File "/oname=$PLUGINSDIR\webview2.exe" "resources\dependencies\MicrosoftEdgeWebView2RuntimeInstaller.exe"
-        ExecWait '"$PLUGINSDIR\webview2.exe" /silent /install' $0
+        File "/oname=$TempDependenciesDir\webview2.exe" "resources\dependencies\MicrosoftEdgeWebView2RuntimeInstaller.exe"
+        ExecWait '"$TempDependenciesDir\webview2.exe" /silent /install' $0
         ${If} $0 == 0
             DetailPrint "Microsoft Edge WebView2 Runtime успешно установлен"
         ${ElseIf} $0 == 1641
@@ -178,6 +199,8 @@ Function InstallDependencies
         ${Else}
             DetailPrint "Microsoft Edge WebView2 Runtime установлен с кодом выхода: $0"
         ${EndIf}
+        ; ⚡ ДОБАВЛЕНО: Удаляем установщик WebView2
+        Delete "$TempDependenciesDir\webview2.exe"
     ${Else}
         DetailPrint "Microsoft Edge WebView2 Runtime уже установлен (версия: $0)"
     ${EndIf}
@@ -189,8 +212,21 @@ Function InstallDependencies
     nsExec::Exec 'netsh advfirewall firewall add rule name="SingBox" dir=in action=allow program="$INSTDIR\sing-box.exe" enable=yes'
     nsExec::Exec 'netsh advfirewall firewall add rule name="SingBox" dir=out action=allow program="$INSTDIR\sing-box.exe" enable=yes'
     
-    ; Очистка временных файлов
-    Delete "$PLUGINSDIR\*.*"
+    ; ⚡ ИЗМЕНЕНО: Очистка временной папки зависимостей
+    DetailPrint "Очистка временных файлов установки..."
+    RMDir /r "$TempDependenciesDir"
+FunctionEnd
+
+; ⚡ ДОБАВЛЕНО: Функция для очистки при ошибке установки
+Function .onInstFailed
+    ; Очищаем временные файлы даже при ошибке
+    ${If} ${FileExists} "$TempDependenciesDir\*.*"
+        DetailPrint "Очистка временных файлов после неудачной установки..."
+        RMDir /r "$TempDependenciesDir"
+    ${EndIf}
+    
+    ; Показываем сообщение об ошибке
+    MessageBox MB_OK|MB_ICONSTOP "Установка не удалась.$\n$\nПожалуйста, проверьте:$\n- Достаточно ли свободного места на диске$\n- Закрыты ли другие приложения$\n- Наличие подключения к интернету для загрузки зависимостей$\n$\nПопробуйте запустить установку снова."
 FunctionEnd
 
 Section "Uninstall"
@@ -209,6 +245,11 @@ Section "Uninstall"
     Delete "$INSTDIR\*.json"
     Delete "$INSTDIR\resources\scripts\*.bat"
     RMDir "$INSTDIR\resources\scripts"
+    
+    ; ⚡ ИЗМЕНЕНО: Удаляем папку dependencies если она существует
+    RMDir /r "$INSTDIR\resources\dependencies"
+    
+    ; Удаляем остальные ресурсы
     Delete "$INSTDIR\resources\*.*"
     RMDir "$INSTDIR\resources"
     
@@ -241,11 +282,12 @@ Section "Uninstall"
 SectionEnd
 
 Function .onInstSuccess
+    ; ⚡ ДОБАВЛЕНО: Финальная очистка временных файлов
+    ${If} ${FileExists} "$TempDependenciesDir"
+        RMDir /r "$TempDependenciesDir"
+    ${EndIf}
+    
     ; Показываем сообщение об успешной установке
     MessageBox MB_OK|MB_ICONINFORMATION "Установка завершена успешно!$\n$\nПриложение ${APP_NAME} готово к использованию.$\n$\nДля начала работы запустите приложение из меню 'Пуск' или с рабочего стола."
 FunctionEnd
-
-Function .onInstFailed
-    ; Показываем сообщение об ошибке
-    MessageBox MB_OK|MB_ICONSTOP "Установка не удалась.$\n$\nПожалуйста, проверьте:$\n- Достаточно ли свободного места на диске$\n- Закрыты ли другие приложения$\n- Наличие подключения к интернету для загрузки зависимостей$\n$\nПопробуйте запустить установку снова."
-FunctionEnd
+[file content end]

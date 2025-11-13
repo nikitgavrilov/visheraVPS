@@ -9,9 +9,6 @@ use serde_json;
 use std::net::IpAddr;
 use std::str::FromStr;
 
-// Заменим lazy_static на once_cell или уберем regex если не хотим добавлять зависимости
-// Для простоты уберем сложную валидацию regex и сделаем простую валидацию
-
 /// Валидация VLESS URI
 fn validate_vless_uri(uri: &str) -> Result<(), String> {
     if !uri.starts_with("vless://") {
@@ -406,4 +403,66 @@ pub async fn generate_advanced_rule_config(
         e.to_string()
     })?;
     Ok(true)
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SubscriptionInfo {
+    pub user_id: String,
+    pub subscription_start: chrono::NaiveDate,
+    pub subscription_end: chrono::NaiveDate,
+    pub days_remaining: i64,
+    pub is_active: bool,
+    pub total_duration: i64,
+    pub today: chrono::NaiveDate,
+}
+
+#[tauri::command]
+pub async fn get_subscription_info() -> Result<SubscriptionInfo, String> {
+    let auth_manager = get_auth_manager();
+    let session = auth_manager.validate_session().await.map_err(|e| {
+        log::error!("Session validation failed: {}", e);
+        e.to_string()
+    })?;
+
+    let (today, valid_until, days_left) = auth_manager.get_subscription_info().await.map_err(|e| {
+        log::error!("Failed to get subscription info: {}", e);
+        e.to_string()
+    })?;
+
+    // Получаем дату начала подписки из сессии (если доступно) или используем дату аутентификации как fallback
+    let subscription_start = session.subscription_start.unwrap_or(session.authenticated_at.naive_utc().date());
+
+    Ok(SubscriptionInfo {
+        user_id: session.user_id,
+        subscription_start,
+        subscription_end: valid_until,
+        days_remaining: days_left,
+        is_active: days_left > 0,
+        total_duration: (valid_until - subscription_start).num_days(),
+        today,
+    })
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct SubscriptionStatus {
+    pub is_active: bool,
+    pub days_remaining: i64,
+    pub valid_until: chrono::NaiveDate,
+    pub today: chrono::NaiveDate,
+}
+
+#[tauri::command]
+pub async fn check_subscription_status() -> Result<SubscriptionStatus, String> {
+    let auth_manager = get_auth_manager();
+    let (today, valid_until, days_left) = auth_manager.get_subscription_info().await.map_err(|e| {
+        log::error!("Failed to get subscription status: {}", e);
+        e.to_string()
+    })?;
+
+    Ok(SubscriptionStatus {
+        is_active: days_left > 0,
+        days_remaining: days_left,
+        valid_until,
+        today,
+    })
 }

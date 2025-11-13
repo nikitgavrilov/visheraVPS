@@ -9,22 +9,16 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-// Упрощаем криптографические зависимости
 use aes_gcm::{
     aead::{Aead, KeyInit},
     Aes256Gcm, Nonce,
 };
-// Удален неиспользуемый импорт Hmac и Sha256
-// use hmac::Hmac;
-// use sha2::Sha256;
-
-// Удален неиспользуемый type alias
-// type HmacSha256 = Hmac<Sha256>;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UserSession {
     pub user_id: String,
     pub user_key: String,
+    pub subscription_start: Option<NaiveDate>, // Добавлено: дата начала подписки
     pub subscription_valid_until: NaiveDate,
     pub servers: HashMap<String, String>,
     pub authenticated_at: chrono::DateTime<Utc>,
@@ -216,6 +210,7 @@ impl AuthManager {
         let session = UserSession {
             user_id,
             user_key: user_key.to_string(),
+            subscription_start: Some(user.subscription_date), // Сохраняем дату начала подписки
             subscription_valid_until,
             servers: user.servers,
             authenticated_at: Utc::now(),
@@ -309,6 +304,7 @@ impl AuthManager {
         let updated_session = UserSession {
             user_id,
             user_key,
+            subscription_start: Some(user.subscription_date), // Обновляем дату начала подписки
             subscription_valid_until,
             servers: user.servers,
             authenticated_at: Utc::now(),
@@ -419,6 +415,29 @@ impl AuthManager {
         Ok((today, session.subscription_valid_until, days_left))
     }
 
+    // Добавлено: метод для получения расширенной информации о подписке
+    pub async fn get_detailed_subscription_info(
+        &self,
+    ) -> Result<DetailedSubscriptionInfo, VisheraError> {
+        let session = self.validate_session().await?;
+        let today = Utc::now().naive_utc().date();
+        let days_left = (session.subscription_valid_until - today).num_days();
+
+        let subscription_start = session
+            .subscription_start
+            .unwrap_or(session.authenticated_at.naive_utc().date());
+
+        Ok(DetailedSubscriptionInfo {
+            user_id: session.user_id,
+            subscription_start,
+            subscription_end: session.subscription_valid_until,
+            days_remaining: days_left,
+            is_active: days_left > 0,
+            total_duration: (session.subscription_valid_until - subscription_start).num_days(),
+            today,
+        })
+    }
+
     // Вспомогательные методы
 
     async fn update_available_locations(&self, servers: &HashMap<String, String>) {
@@ -451,4 +470,15 @@ impl AuthManager {
         let locations = self.get_available_locations().await?;
         Ok(locations.into_iter().map(|(name, _)| name).collect())
     }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct DetailedSubscriptionInfo {
+    pub user_id: String,
+    pub subscription_start: NaiveDate,
+    pub subscription_end: NaiveDate,
+    pub days_remaining: i64,
+    pub is_active: bool,
+    pub total_duration: i64,
+    pub today: NaiveDate,
 }

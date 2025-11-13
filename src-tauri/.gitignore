@@ -5,12 +5,12 @@
 WixTools
 
 # Config files
-*.json
+*json
 debug_config.json
 !tauri.conf.json
 !capabilities/*.json
-!process_rules.json
-!rule_set_russia.json
+!process_routing.json
+!custom_routing_ru.json
 
 # Session and cache files
 user_session.json

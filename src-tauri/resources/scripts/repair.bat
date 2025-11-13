@@ -15,6 +15,12 @@ netsh advfirewall firewall add rule name="Vishera" dir=out action=allow program=
 netsh advfirewall firewall add rule name="SingBox" dir=in action=allow program="%~dp0..\..\sing-box.exe" enable=yes >nul
 netsh advfirewall firewall add rule name="SingBox" dir=out action=allow program="%~dp0..\..\sing-box.exe" enable=yes >nul
 
+:: ⚡ ИЗМЕНЕНО: Проверяем новые конфигурационные файлы
+echo Checking configuration files...
+if not exist "%~dp0..\..\process_routing.json" echo WARNING: process_routing.json is missing
+if not exist "%~dp0..\..\custom_routing_ru.json" echo WARNING: custom_routing_ru.json is missing
+if not exist "%~dp0..\..\custom_routing.json" echo WARNING: custom_routing.json is missing
+
 echo Repair completed!
 echo Please restart the application.
 timeout /t 5 >nul

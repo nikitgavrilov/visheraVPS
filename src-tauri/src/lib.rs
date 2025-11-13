@@ -15,9 +15,10 @@ pub use core::{
 };
 
 use crate::core::commands::{
-    authenticate_user, auto_dns_configure, connect, connect_to_location, disconnect,
-    generate_advanced_rule_config, generate_dns_config, get_app_status, get_available_locations,
-    get_user_session, logout_user, ping_server_endpoint, validate_session,
+    authenticate_user, auto_dns_configure, check_subscription_status, connect, connect_to_location,
+    disconnect, generate_advanced_rule_config, generate_dns_config, get_app_status,
+    get_available_locations, get_subscription_info, get_user_session, logout_user,
+    ping_server_endpoint, validate_session,
 };
 
 pub static VISHERA_MANAGER: OnceCell<Arc<Mutex<VisheraManager>>> = OnceCell::new();
@@ -659,6 +660,8 @@ pub fn run() {
             get_user_session,
             validate_session,
             logout_user,
+            get_subscription_info,
+            check_subscription_status,
             get_available_locations,
             connect_to_location,
             auto_dns_configure,

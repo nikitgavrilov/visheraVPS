@@ -2,16 +2,16 @@
 echo [Vishera] Post-installation setup...
 echo ====================================
 
-:: Проверяем наличие критических JSON файлов
+:: ⚡ ИЗМЕНЕНО: Проверяем новые имена JSON файлов
 echo Checking configuration files...
-if not exist "%~dp0..\..\rule_set_russia.json" (
-    echo ERROR: rule_set_russia.json not found! Routing will not work properly.
+if not exist "%~dp0..\..\custom_routing_ru.json" (
+    echo ERROR: custom_routing_ru.json not found! Routing will not work properly.
 )
-if not exist "%~dp0..\..\process_rules.json" (
-    echo ERROR: process_rules.json not found! Process rules will not work.
+if not exist "%~dp0..\..\process_routing.json" (
+    echo ERROR: process_routing.json not found! Process rules will not work.
 )
-if not exist "%~dp0..\..\custom_rule_set.json" (
-    echo WARNING: custom_rule_set.json not found. Custom rules will not be available.
+if not exist "%~dp0..\..\custom_routing.json" (
+    echo WARNING: custom_routing.json not found. Custom rules will not be available.
 )
 
 :: Устанавливаем переменные окружения

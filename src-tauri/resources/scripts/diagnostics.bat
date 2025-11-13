@@ -38,5 +38,12 @@ echo -------------------------
 dir "%~dp0..\.." /B
 
 echo.
+echo [7] Configuration Files Check:
+echo ------------------------------
+if exist "%~dp0..\..\process_routing.json" (echo process_routing.json: OK) else (echo process_routing.json: MISSING)
+if exist "%~dp0..\..\custom_routing_ru.json" (echo custom_routing_ru.json: OK) else (echo custom_routing_ru.json: MISSING)
+if exist "%~dp0..\..\custom_routing.json" (echo custom_routing.json: OK) else (echo custom_routing.json: MISSING)
+
+echo.
 echo Diagnostic complete. Press any key to exit...
 pause >nul
