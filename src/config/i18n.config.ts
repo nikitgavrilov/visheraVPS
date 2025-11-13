@@ -1,3 +1,4 @@
+// i18n.config.ts
 import i18n from "i18next"
 import { initReactI18next } from "react-i18next"
 
@@ -46,6 +47,13 @@ i18n.use(initReactI18next).init({
         // logout block
         logout: "Logout",
         // logout block
+        // validate key
+        validateKey: {
+          emptyString: "You trying to send an empty string",
+          keyMustHave: "The key must contain exactly 16 characters",
+          invalidChars: "The key must contain only digits and Latin letters (a-z, A-Z, 0-9)",
+        },
+        // validate key
       },
     },
     ru: {
@@ -80,6 +88,13 @@ i18n.use(initReactI18next).init({
         // logout block
         logout: "Отключиться",
         // logout block
+        // validate key
+        validateKey: {
+          emptyString: "Вы пытаетесь отправить пустую строку",
+          keyMustHave: "Ключ должен содержать ровно 16 символов",
+          invalidChars: "Ключ должен содержать только цифры и латинские буквы (a-z, A-Z, 0-9)",
+        },
+        // validate key
       },
     },
   },

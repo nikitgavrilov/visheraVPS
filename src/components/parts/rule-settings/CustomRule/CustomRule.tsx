@@ -80,7 +80,7 @@ const CustomRule: React.FC<CustomRuleProps> = ({
       </div>
       <div className={styles.field}>
         <CustomTextArea
-          placeholder="Process Name Custom (каждое значение с новой строки)"
+          placeholder="Process Name Custom (каждое значение с новой строки: SHIFT+ENTER)"
           value={data.processName}
           onChange={handleTextAreaChange("processName")}
           disabled={!isRuleConfigurationActive}
@@ -88,7 +88,7 @@ const CustomRule: React.FC<CustomRuleProps> = ({
       </div>
       <div className={styles.field}>
         <CustomTextArea
-          placeholder="Domain Name (каждое значение с новой строки)"
+          placeholder="Domain Name (каждое значение с новой строки: SHIFT+ENTER)"
           value={data.domainName}
           onChange={handleTextAreaChange("domainName")}
           disabled={!isRuleConfigurationActive}
@@ -96,7 +96,7 @@ const CustomRule: React.FC<CustomRuleProps> = ({
       </div>
       <div className={styles.field}>
         <CustomTextArea
-          placeholder="IP Cidr (каждое значение с новой строки)"
+          placeholder="IP Cidr (каждое значение с новой строки: SHIFT+ENTER)"
           value={data.IPCidr}
           onChange={handleTextAreaChange("IPCidr")}
           disabled={!isRuleConfigurationActive}
