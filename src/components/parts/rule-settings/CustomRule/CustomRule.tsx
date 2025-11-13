@@ -63,7 +63,7 @@ const CustomRule: React.FC<CustomRuleProps> = ({
     >
       <div className={styles.field}>
         <ToggleSwitcher
-          title={t("ruleConfiguration")}
+          title={t("routingConfiguration")}
           placeholder="(custom)"
           isActive={isRuleConfigurationActive}
           onToggle={onRuleConfigurationActiveChange}

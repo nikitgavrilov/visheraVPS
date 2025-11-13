@@ -50,7 +50,7 @@ const SettingsList: React.FC = () => {
       />
 
       <NavLikeDropdown
-        title={t("ruleSettings")}
+        title={t("routingSettings")}
         icon={<Rules />}
         link="/rules"
         disabled={!isAuthenticated}
