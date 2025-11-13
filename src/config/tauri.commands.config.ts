@@ -31,8 +31,8 @@ export interface UserSession {
 
 export interface SubscriptionInfo {
   user_id: string
-  subscription_date: string
-  subscription_valid_until: string
+  subscription_start: string // добавлено
+  subscription_end: string // возможно, у вас есть это поле
   days_remaining: number
   is_active: boolean
   today: string

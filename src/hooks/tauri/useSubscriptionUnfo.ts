@@ -1,5 +1,5 @@
 // hooks/tauri/useSubscriptionInfo.ts
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
 import { useAuth } from "./useAuth"
 import {
   getSubscriptionInfo,
@@ -30,48 +30,31 @@ export const useSubscriptionInfo = () => {
         console.log("🔄 Fetching subscription info from backend...")
         const data: ApiSubscriptionInfo = await getSubscriptionInfo()
 
-        console.log("📦 Raw subscription data:", data)
+        console.log("📦 Raw subscription data from backend:", data)
 
         // Преобразуем данные из API в формат, ожидаемый компонентом
         const status = data.is_active ? "Active" : "Expired"
 
-        // Форматируем дату начала подписки (subscription_date) в день.месяц.год
-        let formattedDate = "Invalid Date"
+        let formattedDate = "Unknown Date"
 
-        if (data.subscription_date) {
-          try {
-            // Пробуем разные подходы к парсингу даты
-            let date: Date
+        // Используем subscription_start из данных бекенда
+        if (data.subscription_start) {
+          console.log("✅ Using subscription_start from backend")
 
-            // Попытка 1: Прямой парсинг
-            date = new Date(data.subscription_date)
-
-            // Если первая попытка не удалась, пробуем добавить время
-            if (isNaN(date.getTime())) {
-              date = new Date(data.subscription_date + "T00:00:00")
-            }
-
-            // Если все еще не удалось, пробуем разобрать вручную
-            if (isNaN(date.getTime())) {
-              const parts = data.subscription_date.split("-")
-              if (parts.length === 3) {
-                date = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]))
-              }
-            }
-
-            if (!isNaN(date.getTime())) {
-              const day = String(date.getDate()).padStart(2, "0")
-              const month = String(date.getMonth() + 1).padStart(2, "0")
-              const year = date.getFullYear()
-              formattedDate = `${day}.${month}.${year}`
-            } else {
-              console.warn("⚠️ Could not parse date:", data.subscription_date)
-              formattedDate = data.subscription_date // Показываем сырую строку как запасной вариант
-            }
-          } catch (parseError) {
-            console.error("❌ Date parsing error:", parseError)
-            formattedDate = data.subscription_date // Показываем сырую строку как запасной вариант
+          // Парсим дату в формате '2025-11-13'
+          const date = new Date(data.subscription_start + "T00:00:00")
+          if (!isNaN(date.getTime())) {
+            const day = String(date.getDate()).padStart(2, "0")
+            const month = String(date.getMonth() + 1).padStart(2, "0")
+            const year = date.getFullYear()
+            formattedDate = `${day}.${month}.${year}`
+          } else {
+            console.warn("⚠️ Could not parse subscription_start date:", data.subscription_start)
+            formattedDate = data.subscription_start // Показываем сырую строку как запасной вариант
           }
+        } else {
+          console.warn("⚠️ subscription_start is undefined")
+          formattedDate = "Unknown Date"
         }
 
         setSubscriptionInfo({
@@ -84,7 +67,7 @@ export const useSubscriptionInfo = () => {
           status,
           date: formattedDate,
           daysLeft: data.days_remaining,
-          originalDate: data.subscription_date,
+          originalDate: data.subscription_start,
         })
       } catch (err) {
         const errorMessage =
