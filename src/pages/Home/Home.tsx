@@ -1,3 +1,4 @@
+// pages/Home.tsx
 import React from "react"
 import styles from "./Home.module.scss"
 import Top from "../../components/parts/home/Top/Top"
@@ -40,7 +41,7 @@ const Home: React.FC = () => {
         loading={serversLoading}
         isEmpty={isEmpty}
         isUnauthorized={isUnauthorized}
-        disabled={isConnecting} // Добавлено свойство disabled
+        disabled={isConnecting}
       />
       <PowerButton
         isConnected={status?.connected || false}
@@ -52,7 +53,7 @@ const Home: React.FC = () => {
       <Regimes
         currentRegime={currentRegime}
         onRegimeChange={handleRegimeChange}
-        disabled={isConnecting} // Добавлено свойство disabled
+        disabled={isConnecting}
       />
 
       {errorMessage && (

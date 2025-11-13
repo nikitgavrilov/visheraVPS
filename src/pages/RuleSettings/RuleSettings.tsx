@@ -1,3 +1,4 @@
+// pages/RuleSettings.tsx
 import React, { useState, useEffect, useCallback } from "react"
 import Navigation from "../../components/UI/Navigation/Navigation"
 import CustomRule from "../../components/parts/rule-settings/CustomRule/CustomRule"
@@ -11,6 +12,8 @@ import { IToggleItem } from "../../types/IToggleItem"
 import { useNavigate } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 import { migrateCommaToNewLine } from "../../utils/formatHelpers"
+import { useAppDispatch } from "../../store/hooks"
+import { setCustomRuleUpdated } from "../../store/slices/customRule.slice"
 
 const RuleSettings: React.FC = () => {
   const [tempData, setTempData] = useState<IRule>(DEFAULT_RULE_DATA)
@@ -18,6 +21,7 @@ const RuleSettings: React.FC = () => {
   const [tempIsRuleConfigurationActive, setTempIsRuleConfigurationActive] = useState(false)
   const navigate = useNavigate()
   const { t } = useTranslation()
+  const dispatch = useAppDispatch()
 
   // Загрузка данных из localStorage
   useEffect(() => {
@@ -91,11 +95,15 @@ const RuleSettings: React.FC = () => {
       }
 
       console.log("Collected Rule Settings Data:", allData)
+
+      // Устанавливаем флаг для реконнекта
+      dispatch(setCustomRuleUpdated(Date.now()))
+
       navigate("/")
     } catch (error) {
       console.error("Error saving rule settings data:", error)
     }
-  }, [tempData, tempProcesses, tempIsRuleConfigurationActive, navigate])
+  }, [tempData, tempProcesses, tempIsRuleConfigurationActive, navigate, dispatch])
 
   return (
     <main>
