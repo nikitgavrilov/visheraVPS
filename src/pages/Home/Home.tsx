@@ -32,7 +32,7 @@ const Home: React.FC = () => {
 
   return (
     <main className={styles.main}>
-      <Top />
+      <Top disabled={isConnecting} />
       <Info />
       <SelectServer
         selectedServer={selectedServer}

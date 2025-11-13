@@ -1,7 +1,18 @@
+// components/parts/home/Top/Top.module.scss
 .top {
   display: flex;
   justify-content: space-between;
   align-items: center;
+
+  &.disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+
+    .settings,
+    .telegram {
+      cursor: not-allowed;
+    }
+  }
 }
 
 .settings,
@@ -23,4 +34,14 @@
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
   }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+.disabledLink {
+  cursor: not-allowed;
+  pointer-events: none;
 }
