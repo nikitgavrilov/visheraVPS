@@ -1,3 +1,4 @@
+// Regimes.tsx
 import React, { useState, useRef, useEffect, useCallback } from "react"
 import styles from "./Regimes.module.scss"
 import { useTranslation } from "react-i18next"
@@ -7,7 +8,11 @@ import { Regime } from "../../../../types/IRegime"
 interface RegimesProps {
   currentRegime: Regime
   onRegimeChange: (regime: Regime) => void
+<<<<<<< HEAD
   disabled?: boolean // Добавлено свойство disabled
+=======
+  disabled?: boolean // Добавляем пропс disabled
+>>>>>>> test-backend
 }
 
 const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange, disabled = false }) => {
@@ -15,12 +20,13 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange, disabl
   const { t } = useTranslation()
 
   const bodyRef = useRef<HTMLDivElement>(null)
-  const rulesRef = useRef<HTMLParagraphElement>(null)
+  const customRuRef = useRef<HTMLParagraphElement>(null)
   const globalRef = useRef<HTMLParagraphElement>(null)
   const [backgroundPosition, setBackgroundPosition] = useState({ left: 0, width: 0, height: 0 })
 
   const handleRegimeChange = useCallback(
     (regime: Regime) => {
+<<<<<<< HEAD
       if (!isAuthenticated || disabled) {
         console.log(
           "🔒 [Regimes] Component is disabled or not authenticated, ignoring regime change"
@@ -30,6 +36,12 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange, disabl
       onRegimeChange(regime)
     },
     [isAuthenticated, onRegimeChange, disabled]
+=======
+      if (!isAuthenticated || disabled) return // Добавляем проверку на disabled
+      onRegimeChange(regime)
+    },
+    [isAuthenticated, onRegimeChange, disabled] // Добавляем disabled в зависимости
+>>>>>>> test-backend
   )
 
   const updateBackgroundPosition = useCallback(() => {
@@ -38,8 +50,8 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange, disabl
     const bodyRect = bodyRef.current.getBoundingClientRect()
     let targetElement: HTMLElement | null = null
 
-    if (currentRegime === "rule" && rulesRef.current) {
-      targetElement = rulesRef.current
+    if (currentRegime === "custom ru" && customRuRef.current) {
+      targetElement = customRuRef.current
     } else if (currentRegime === "global" && globalRef.current) {
       targetElement = globalRef.current
     }
@@ -70,7 +82,11 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange, disabl
   return (
     <div
       className={`${styles.regimes} ${!isAuthenticated ? styles.disabled : ""} ${
+<<<<<<< HEAD
         disabled ? styles.disabled : ""
+=======
+        disabled ? styles.operationDisabled : ""
+>>>>>>> test-backend
       }`}
     >
       <div
@@ -89,13 +105,19 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange, disabl
         )}
 
         <p
+<<<<<<< HEAD
           ref={rulesRef}
           onClick={() => handleRegimeChange("rule")}
           className={`${styles.rules} ${currentRegime === "rule" ? styles.active : ""} ${
             disabled ? styles.disabled : ""
           }`}
+=======
+          ref={customRuRef}
+          onClick={() => handleRegimeChange("custom ru")}
+          className={`${styles.customRu} ${currentRegime === "custom ru" ? styles.active : ""}`}
+>>>>>>> test-backend
         >
-          {t("regimeRules")}
+          {t("regimeCustom")}
         </p>
         <p
           ref={globalRef}

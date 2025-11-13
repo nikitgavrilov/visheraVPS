@@ -1,3 +1,4 @@
+// SelectServer.tsx
 import React from "react"
 import styles from "./SelectServer.module.scss"
 import { useTranslation } from "react-i18next"
@@ -12,7 +13,11 @@ interface SelectServerProps {
   loading: boolean
   isEmpty: boolean
   isUnauthorized: boolean
+<<<<<<< HEAD
   disabled?: boolean // Добавлено свойство disabled
+=======
+  disabled?: boolean // Добавляем пропс disabled
+>>>>>>> test-backend
 }
 
 const UNAUTHORIZED_ITEM: ISelectableItem = {
@@ -40,15 +45,23 @@ const SelectServer: React.FC<SelectServerProps> = ({
   loading,
   isEmpty,
   isUnauthorized,
+<<<<<<< HEAD
   disabled = false, // Значение по умолчанию
+=======
+  disabled = false, // Добавляем пропс disabled
+>>>>>>> test-backend
 }) => {
   const { t } = useTranslation()
 
   const handleServerSelect = (item: ISelectableItem) => {
+<<<<<<< HEAD
     if (disabled) {
       console.log("🔒 [SelectServer] Component is disabled, ignoring server selection")
       return
     }
+=======
+    if (disabled) return // Добавляем проверку на disabled
+>>>>>>> test-backend
     const selected = servers.find((server: IServer) => server.id === item.id)
     if (selected) {
       console.log("🎯 [SelectServer] Manual server selection:", selected.title)
@@ -63,6 +76,22 @@ const SelectServer: React.FC<SelectServerProps> = ({
   }))
 
   const getDropdownProps = () => {
+    if (disabled) {
+      return {
+        title: selectedServer?.title || "Select Server",
+        icon: selectedServer?.icon || <div>🌐</div>,
+        content: [] as ISelectableItem[],
+        selectedItem: selectedServer
+          ? {
+              id: selectedServer.id,
+              title: selectedServer.title,
+              icon: selectedServer.icon,
+            }
+          : { id: "-4", title: "Select Server", icon: <div>🌐</div> },
+        disabled: true,
+      }
+    }
+
     if (isUnauthorized) {
       return {
         title: UNAUTHORIZED_ITEM.title,
@@ -113,7 +142,7 @@ const SelectServer: React.FC<SelectServerProps> = ({
   const dropdownProps = getDropdownProps()
 
   return (
-    <div className={styles.selectServer}>
+    <div className={`${styles.selectServer} ${disabled ? styles.operationDisabled : ""}`}>
       <h2 className={styles.title}>{t("selectServer")}</h2>
       <Dropdown
         {...dropdownProps}

@@ -23,7 +23,7 @@ i18n.use(initReactI18next).init({
         subscriptionDaysLeft: "Days Left",
         // info block
         // regimes block
-        regimeRules: "Rules",
+        regimeCustom: "Custom",
         regimeGlobal: "Global",
         // regimes block
         // select server block
@@ -32,7 +32,7 @@ i18n.use(initReactI18next).init({
         // select server block
         // settings block
         connectionKey: "Connection Key",
-        ruleSettings: "Rule Settings",
+        routingSettings: "Routing Settings",
         themes: "Themes",
         language: "Language",
         // settings block
@@ -41,7 +41,7 @@ i18n.use(initReactI18next).init({
         settings: "Settings",
         // navigation block
         // rule settings block
-        ruleConfiguration: "Rule Configuration",
+        routingConfiguration: "Routing Configuration",
         customRuleSet: "Custom Rule Set",
         // rule settings block
         // logout block
@@ -64,8 +64,8 @@ i18n.use(initReactI18next).init({
         subscriptionDaysLeft: "Конец подписки",
         // info block
         // regimes block
-        regimeRules: "Правила",
-        regimeGlobal: "Глобально",
+        regimeCustom: "Ручной",
+        regimeGlobal: "Глобальный",
         // regimes block
         // select server block
         selectServer: "Выбрать сервер",
@@ -73,7 +73,7 @@ i18n.use(initReactI18next).init({
         // select server block
         // settings block
         connectionKey: "Ключ подключения",
-        ruleSettings: "Настройки правил",
+        routingSettings: "Маршрутизация",
         themes: "Темы",
         language: "Язык",
         // settings block
@@ -82,7 +82,7 @@ i18n.use(initReactI18next).init({
         settings: "Настройки",
         // navigation block
         // rule settings block
-        ruleConfiguration: "Настройка правил",
+        routingConfiguration: "Маршрутизация",
         customRuleSet: "Установить пользовательские правила",
         // rule settings block
         // logout block

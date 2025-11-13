@@ -100,7 +100,7 @@ const RuleSettings: React.FC = () => {
   return (
     <main>
       <Navigation
-        title={t("ruleSettings")}
+        title={t("routingSettings")}
         onDone={handleDone}
       />
       <CustomRule

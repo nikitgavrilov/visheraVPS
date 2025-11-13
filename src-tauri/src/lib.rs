@@ -399,7 +399,7 @@ pub fn generate_custom_rule_config(request: CustomRuleRequest) -> Result<(), Vis
         request.ip_cidrs
     );
 
-    let process_rules_path = PathBuf::from("process_rules.json");
+    let process_rules_path = PathBuf::from("process_routing.json");
     let mut all_process_names = Vec::new();
     let mut all_domains = Vec::new();
     let mut all_domain_suffixes = Vec::new();
@@ -491,7 +491,7 @@ pub fn generate_custom_rule_config(request: CustomRuleRequest) -> Result<(), Vis
         "route_rules": route_rules
     });
 
-    let config_path = PathBuf::from("custom_rule_set.json");
+    let config_path = PathBuf::from("custom_routing.json");
     fs::write(
         &config_path,
         serde_json::to_string_pretty(&custom_config).map_err(|e| VisheraError::JsonError(e))?,

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useEffect, useRef, useReducer } from "react"
 import { IServer } from "../../types/IServer"
 import { Regime } from "../../types/IRegime"
+import { ConnectionMode } from "../../config/tauri.commands.config"
 import { useConnection } from "../../hooks/tauri/useConnection"
 import { useAppStatus } from "../../hooks/tauri/useAppStatus"
 import { useCustomRule } from "../../hooks/tauri/useCustomRule"
@@ -90,11 +91,11 @@ export const useHomeConnection = (currentRegime: Regime) => {
   const abortControllerRef = useRef<AbortController | null>(null)
 
   // Вычисляем actualMode с помощью useMemo
-  const actualMode = useMemo((): "rule" | "global" | "custom" => {
-    if (currentRegime === "rule" && isCustomModeActive()) {
+  const actualMode = useMemo((): ConnectionMode => {
+    if (currentRegime === "custom ru" && isCustomModeActive()) {
       return "custom"
     }
-    return currentRegime as "rule" | "global" | "custom"
+    return currentRegime as ConnectionMode
   }, [currentRegime, isCustomModeActive])
 
   // Функция валидации параметров подключения
@@ -153,7 +154,11 @@ export const useHomeConnection = (currentRegime: Regime) => {
 
   // Функция для подключения с повторными попытками
   const connectWithRetry = useCallback(
+<<<<<<< HEAD
     async (uri: string, mode: "rule" | "global" | "custom", maxRetries = 3) => {
+=======
+    async (uri: string, mode: ConnectionMode, maxRetries = 3) => {
+>>>>>>> test-backend
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
           console.log(`🔄 [useHomeConnection] Connection attempt ${attempt}/${maxRetries}`)
@@ -185,7 +190,7 @@ export const useHomeConnection = (currentRegime: Regime) => {
 
   // Функция для принудительного переподключения с отключением и подключением
   const performForceReconnect = useCallback(
-    async (server: IServer, mode: "rule" | "global" | "custom") => {
+    async (server: IServer, mode: ConnectionMode) => {
       console.log("🔄 [useHomeConnection] Performing force reconnect...", {
         server: server?.title,
         mode,
@@ -208,6 +213,10 @@ export const useHomeConnection = (currentRegime: Regime) => {
 
         // Ждем немного чтобы убедиться что отключение завершено
         await new Promise(resolve => setTimeout(resolve, 1000))
+<<<<<<< HEAD
+=======
+
+>>>>>>> test-backend
         if (signal.aborted) {
           console.log("⏹️ [useHomeConnection] Operation aborted after disconnect")
           return
@@ -247,7 +256,7 @@ export const useHomeConnection = (currentRegime: Regime) => {
 
   // Основная функция для выполнения подключения
   const performConnection = useCallback(
-    async (server: IServer, mode: "rule" | "global" | "custom") => {
+    async (server: IServer, mode: ConnectionMode) => {
       console.log("🔄 [useHomeConnection] Performing connection...", {
         server: server?.title,
         mode,
