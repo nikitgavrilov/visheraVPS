@@ -19,7 +19,6 @@ export interface VisheraStatus {
   diagnostics?: string
 }
 
-// Обновлен тип ConnectionMode
 export type ConnectionMode = "global" | "custom ru" | "custom"
 
 export interface UserSession {
@@ -28,6 +27,15 @@ export interface UserSession {
   subscription_valid_until: string
   servers: Record<string, string>
   authenticated_at: string
+}
+
+export interface SubscriptionInfo {
+  user_id: string
+  subscription_date: string
+  subscription_valid_until: string
+  days_remaining: number
+  is_active: boolean
+  today: string
 }
 
 export interface DnsTestResults {
@@ -97,8 +105,7 @@ export const getAvailableLocations = (): Promise<[string, string][]> =>
 export const connectToLocation = (location: string, mode: ConnectionMode): Promise<VisheraStatus> =>
   invoke("connect_to_location", { location, mode })
 
-export const getSubscriptionInfo = (): Promise<[string, string, number]> =>
-  invoke("get_subscription_info")
+export const getSubscriptionInfo = (): Promise<SubscriptionInfo> => invoke("get_subscription_info")
 
 // DNS команды
 export const testDns = (): Promise<DnsTestResults> => invoke("test_dns")

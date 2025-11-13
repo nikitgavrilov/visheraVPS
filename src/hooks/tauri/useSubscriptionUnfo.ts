@@ -1,5 +1,10 @@
+// hooks/tauri/useSubscriptionInfo.ts
 import { useState, useEffect } from "react"
 import { useAuth } from "./useAuth"
+import {
+  getSubscriptionInfo,
+  SubscriptionInfo as ApiSubscriptionInfo,
+} from "../../config/tauri.commands.config"
 
 export interface SubscriptionInfo {
   status: string
@@ -10,65 +15,95 @@ export interface SubscriptionInfo {
 export const useSubscriptionInfo = () => {
   const [subscriptionInfo, setSubscriptionInfo] = useState<SubscriptionInfo | null>(null)
   const [loading, setLoading] = useState(true)
-  const { user, isAuthenticated } = useAuth()
+  const [error, setError] = useState<string | null>(null)
+  const { isAuthenticated } = useAuth()
 
   useEffect(() => {
-    const calculateSubscriptionInfo = () => {
-      if (!isAuthenticated || !user) {
+    const fetchSubscriptionInfo = async () => {
+      if (!isAuthenticated) {
         setSubscriptionInfo(null)
         setLoading(false)
         return
       }
 
       try {
-        console.log("🔄 Calculating subscription info from user session...")
+        console.log("🔄 Fetching subscription info from backend...")
+        const data: ApiSubscriptionInfo = await getSubscriptionInfo()
 
-        // Используем дату начала подписки (authenticated_at) вместо даты окончания
-        const subscriptionStartDate = new Date(user.authenticated_at)
-        const subscriptionEndDate = new Date(user.subscription_valid_until)
-        const today = new Date()
+        console.log("📦 Raw subscription data:", data)
 
-        // Вычисляем разницу в днях до окончания подписки
-        const diffTime = subscriptionEndDate.getTime() - today.getTime()
-        const daysLeft = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
+        // Преобразуем данные из API в формат, ожидаемый компонентом
+        const status = data.is_active ? "Active" : "Expired"
 
-        // Определяем статус
-        const status = daysLeft > 0 ? "Active" : "Expired"
+        // Форматируем дату начала подписки (subscription_date) в день.месяц.год
+        let formattedDate = "Invalid Date"
 
-        // Форматируем дату начала подписки в формат день.месяц.год
-        const day = String(subscriptionStartDate.getDate()).padStart(2, "0")
-        const month = String(subscriptionStartDate.getMonth() + 1).padStart(2, "0")
-        const year = subscriptionStartDate.getFullYear()
-        const formattedDate = `${day}.${month}.${year}`
+        if (data.subscription_date) {
+          try {
+            // Пробуем разные подходы к парсингу даты
+            let date: Date
+
+            // Попытка 1: Прямой парсинг
+            date = new Date(data.subscription_date)
+
+            // Если первая попытка не удалась, пробуем добавить время
+            if (isNaN(date.getTime())) {
+              date = new Date(data.subscription_date + "T00:00:00")
+            }
+
+            // Если все еще не удалось, пробуем разобрать вручную
+            if (isNaN(date.getTime())) {
+              const parts = data.subscription_date.split("-")
+              if (parts.length === 3) {
+                date = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]))
+              }
+            }
+
+            if (!isNaN(date.getTime())) {
+              const day = String(date.getDate()).padStart(2, "0")
+              const month = String(date.getMonth() + 1).padStart(2, "0")
+              const year = date.getFullYear()
+              formattedDate = `${day}.${month}.${year}`
+            } else {
+              console.warn("⚠️ Could not parse date:", data.subscription_date)
+              formattedDate = data.subscription_date // Показываем сырую строку как запасной вариант
+            }
+          } catch (parseError) {
+            console.error("❌ Date parsing error:", parseError)
+            formattedDate = data.subscription_date // Показываем сырую строку как запасной вариант
+          }
+        }
 
         setSubscriptionInfo({
           status,
           date: formattedDate,
-          daysLeft: Math.max(0, daysLeft), // Не показываем отрицательные значения
+          daysLeft: data.days_remaining,
         })
 
-        console.log("✅ Subscription info calculated:", {
+        console.log("✅ Subscription info processed:", {
           status,
           date: formattedDate,
-          daysLeft: Math.max(0, daysLeft),
-          startDate: user.authenticated_at,
-          endDate: user.subscription_valid_until,
+          daysLeft: data.days_remaining,
+          originalDate: data.subscription_date,
         })
       } catch (err) {
-        console.error("❌ Error calculating subscription info:", err)
+        const errorMessage =
+          err instanceof Error ? err.message : "Failed to fetch subscription info"
+        console.error("❌ Error fetching subscription info:", errorMessage)
+        setError(errorMessage)
         setSubscriptionInfo(null)
       } finally {
         setLoading(false)
       }
     }
 
-    calculateSubscriptionInfo()
-  }, [isAuthenticated, user])
+    fetchSubscriptionInfo()
+  }, [isAuthenticated])
 
   return {
     subscriptionInfo,
     loading,
-    error: null,
+    error,
     refetch: () => window.location.reload(),
   }
 }

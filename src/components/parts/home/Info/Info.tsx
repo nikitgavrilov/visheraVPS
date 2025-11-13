@@ -1,3 +1,4 @@
+// components/parts/home/Info/Info.tsx
 import React from "react"
 import styles from "./Info.module.scss"
 import { useTranslation } from "react-i18next"
