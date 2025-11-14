@@ -13,6 +13,7 @@ interface DropdownHeaderProps {
   setIsDropdownActive: Dispatch<SetStateAction<boolean>>
   disabled?: boolean
   serverUri?: string
+  showPing?: boolean // Новый пропс
 }
 
 const DropdownHeader: React.FC<DropdownHeaderProps> = ({
@@ -23,9 +24,13 @@ const DropdownHeader: React.FC<DropdownHeaderProps> = ({
   setIsDropdownActive,
   disabled = false,
   serverUri,
+  showPing = false, // По умолчанию false
 }) => {
-  // Используем хук с учетом подключения
-  const { ping, loading, error } = usePingWithConnection(serverUri || "", 3000)
+  // Используем хук с учетом подключения только если showPing = true
+  const { ping, loading, error } = usePingWithConnection(
+    showPing ? serverUri || "" : "",
+    showPing ? 3000 : 0
+  )
 
   const toggleDropdown = () => {
     if (!disabled) {
@@ -55,13 +60,14 @@ const DropdownHeader: React.FC<DropdownHeaderProps> = ({
           )}
         </div>
         <div className={styles.middle}>
-          {serverUri && (
-            <PingDisplay
-              ping={ping}
-              loading={loading}
-              error={error}
-            />
-          )}
+          {showPing &&
+            serverUri && ( // Показываем пинг только если showPing = true
+              <PingDisplay
+                ping={ping}
+                loading={loading}
+                error={error}
+              />
+            )}
         </div>
         {!disabled && (
           <div className={styles.end}>

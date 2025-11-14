@@ -73,6 +73,9 @@ const homeConnectionReducer = (
   }
 }
 
+// Ключ для сохранения выбранного сервера в localStorage
+const SELECTED_SERVER_STORAGE_KEY = "selected-server-id"
+
 export const useHomeConnection = (currentRegime: Regime) => {
   const [state, dispatch] = useReducer(homeConnectionReducer, initialState)
   const {
@@ -114,6 +117,33 @@ export const useHomeConnection = (currentRegime: Regime) => {
     }
     return currentRegime as ConnectionMode
   }, [currentRegime, isCustomModeActive])
+
+  // Функция для загрузки сохраненного сервера из localStorage
+  const loadSelectedServer = useCallback((): IServer | null => {
+    try {
+      const savedServerId = localStorage.getItem(SELECTED_SERVER_STORAGE_KEY)
+      if (savedServerId && servers.length > 0) {
+        const savedServer = servers.find(server => server.id === savedServerId)
+        return savedServer || null
+      }
+    } catch (error) {
+      console.error("Error loading selected server from storage:", error)
+    }
+    return null
+  }, [servers])
+
+  // Функция для сохранения выбранного сервера в localStorage
+  const saveSelectedServer = useCallback((server: IServer | null) => {
+    try {
+      if (server) {
+        localStorage.setItem(SELECTED_SERVER_STORAGE_KEY, server.id.toString())
+      } else {
+        localStorage.removeItem(SELECTED_SERVER_STORAGE_KEY)
+      }
+    } catch (error) {
+      console.error("Error saving selected server to storage:", error)
+    }
+  }, [])
 
   // Функция валидации параметров подключения
   const validateConnectionParams = useCallback((): boolean => {
@@ -381,16 +411,18 @@ export const useHomeConnection = (currentRegime: Regime) => {
     }
   }, [])
 
-  // Установка сервера с валидацией
+  // Установка сервера с валидацией и сохранением
   const setSelectedServer = useCallback(
     (server: IServer | null) => {
       dispatch({ type: "SET_SERVER", payload: server })
+      // Сохраняем выбранный сервер
+      saveSelectedServer(server)
       // Сбрасываем ошибки при смене сервера
       if (server && validationError) {
         dispatch({ type: "SET_VALIDATION_ERROR", payload: null })
       }
     },
-    [validationError]
+    [validationError, saveSelectedServer]
   )
 
   // Эффект для обработки изменений custom rule из Redux store
@@ -432,26 +464,50 @@ export const useHomeConnection = (currentRegime: Regime) => {
     isReconnecting,
   ])
 
-  // Автоматически выбираем первый сервер при изменении списка серверов или аутентификации
+  // Загрузка сохраненного сервера при монтировании и изменении списка серверов
   useEffect(() => {
     if (isAuthenticated && servers.length > 0 && !selectedServer) {
-      console.log("🎯 [useHomeConnection] Auto-selecting first server:", servers[0].title)
-      setSelectedServer(servers[0])
-      prevServerRef.current = servers[0]
+      const savedServer = loadSelectedServer()
+      if (savedServer) {
+        console.log("🎯 [useHomeConnection] Restoring saved server:", savedServer.title)
+        setSelectedServer(savedServer)
+        prevServerRef.current = savedServer
+      } else {
+        console.log("🎯 [useHomeConnection] Auto-selecting first server:", servers[0].title)
+        setSelectedServer(servers[0])
+        prevServerRef.current = servers[0]
+      }
     }
-  }, [servers, isAuthenticated, selectedServer, setSelectedServer])
+  }, [servers, isAuthenticated, selectedServer, setSelectedServer, loadSelectedServer])
 
   // Автоматически выбираем первый сервер при появлении аутентификации
   useEffect(() => {
     if (isAuthenticated && servers.length > 0 && !selectedServer && !serversLoading) {
-      console.log(
-        "🔓 [useHomeConnection] User authenticated, auto-selecting server:",
-        servers[0].title
-      )
-      setSelectedServer(servers[0])
-      prevServerRef.current = servers[0]
+      const savedServer = loadSelectedServer()
+      if (savedServer) {
+        console.log(
+          "🔓 [useHomeConnection] User authenticated, restoring saved server:",
+          savedServer.title
+        )
+        setSelectedServer(savedServer)
+        prevServerRef.current = savedServer
+      } else {
+        console.log(
+          "🔓 [useHomeConnection] User authenticated, auto-selecting server:",
+          servers[0].title
+        )
+        setSelectedServer(servers[0])
+        prevServerRef.current = servers[0]
+      }
     }
-  }, [isAuthenticated, servers, selectedServer, serversLoading, setSelectedServer])
+  }, [
+    isAuthenticated,
+    servers,
+    selectedServer,
+    serversLoading,
+    setSelectedServer,
+    loadSelectedServer,
+  ])
 
   // Эффект для автоматического реконнекта при изменении сервера или режима
   useEffect(() => {

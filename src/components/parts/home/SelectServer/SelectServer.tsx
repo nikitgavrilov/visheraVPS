@@ -65,7 +65,8 @@ const SelectServer: React.FC<SelectServerProps> = ({
         selectedItem: selectedServer
           ? selectedServer
           : { id: "-4", title: "Select Server", icon: <div>🌐</div>, uri: "" },
-        serverUri: selectedServer?.uri, // передаем URI для пинга
+        serverUri: selectedServer?.uri,
+        showPing: true, // Включаем пинг даже в disabled режиме
         disabled: true,
       }
     }
@@ -77,6 +78,7 @@ const SelectServer: React.FC<SelectServerProps> = ({
         content: [] as IServer[],
         selectedItem: UNAUTHORIZED_ITEM,
         serverUri: undefined,
+        showPing: false, // Не показываем пинг для неавторизованных
         disabled: true,
       }
     }
@@ -88,6 +90,7 @@ const SelectServer: React.FC<SelectServerProps> = ({
         content: [] as IServer[],
         selectedItem: LOADING_ITEM,
         serverUri: undefined,
+        showPing: false, // Не показываем пинг при загрузке
         disabled: true,
       }
     }
@@ -99,6 +102,7 @@ const SelectServer: React.FC<SelectServerProps> = ({
         content: [] as IServer[],
         selectedItem: EMPTY_ITEM,
         serverUri: undefined,
+        showPing: false, // Не показываем пинг при пустом списке
         disabled: true,
       }
     }
@@ -110,7 +114,8 @@ const SelectServer: React.FC<SelectServerProps> = ({
       icon: selectedItem.icon,
       content: servers,
       selectedItem,
-      serverUri: selectedItem.uri, // передаем URI для пинга
+      serverUri: selectedItem.uri,
+      showPing: true, // Включаем отображение пинга для SelectServer
       disabled: disabled,
     }
   }

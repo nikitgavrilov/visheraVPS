@@ -13,7 +13,8 @@ interface DropdownProps {
   selectedItem: IServer
   onSelect: (item: IServer) => void
   disabled?: boolean
-  serverUri?: string // добавляем URI для пинга в заголовке
+  serverUri?: string
+  showPing?: boolean // Новый пропс для управления отображением пинга
 }
 
 const Dropdown: React.FC<DropdownProps> = ({
@@ -25,6 +26,7 @@ const Dropdown: React.FC<DropdownProps> = ({
   onSelect,
   disabled = false,
   serverUri,
+  showPing = false, // По умолчанию false
 }) => {
   const [isDropdownActive, setIsDropdownActive] = useState(false)
 
@@ -37,7 +39,8 @@ const Dropdown: React.FC<DropdownProps> = ({
         isDropdownActive={isDropdownActive}
         setIsDropdownActive={setIsDropdownActive}
         disabled={disabled}
-        serverUri={serverUri} // передаем URI для пинга
+        serverUri={serverUri}
+        showPing={showPing} // Передаем пропс в Header
       />
       {!disabled && (
         <DropdownContent
@@ -48,6 +51,7 @@ const Dropdown: React.FC<DropdownProps> = ({
             onSelect(item)
             setIsDropdownActive(false)
           }}
+          showPing={showPing} // Передаем пропс в Content
         />
       )}
     </div>
