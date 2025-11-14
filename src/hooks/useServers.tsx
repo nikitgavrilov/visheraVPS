@@ -11,6 +11,7 @@ import FlagHK from "../icons/flags/FlagHK"
 import { IServer } from "../types/IServer"
 import { useAvailableLocations } from "./tauri/useAvailableLocations"
 import { useAuth } from "./tauri/useAuth"
+import FlagRomania from "../icons/flags/FlagRomania"
 
 const locationIcons: Record<string, React.ReactNode> = {
   USA: <FlagUSA />,
@@ -21,6 +22,7 @@ const locationIcons: Record<string, React.ReactNode> = {
   Korea: <FlagKorea />,
   Kazakhstan: <FlagKazakhstan />,
   "Hong Kong": <FlagHK />,
+  Romania: <FlagRomania />,
 }
 
 interface UseServersReturn {
