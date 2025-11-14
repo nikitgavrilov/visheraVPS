@@ -1,17 +1,19 @@
+// components/UI/Dropdown/Dropdown.tsx
 import React, { useState } from "react"
 import styles from "./Dropdown.module.scss"
 import DropdownHeader from "./DropdownHeader/DropdownHeader"
 import DropdownContent from "./DropdownContent/DropdownContent"
-import { ISelectableItem } from "../../../types/ISelectableItem"
+import { IServer } from "../../../types/IServer"
 
 interface DropdownProps {
   title: string
   icon: React.ReactNode
-  content: ISelectableItem[]
+  content: IServer[]
   isIconLeft: boolean
-  selectedItem: ISelectableItem
-  onSelect: (item: ISelectableItem) => void
+  selectedItem: IServer
+  onSelect: (item: IServer) => void
   disabled?: boolean
+  serverUri?: string // добавляем URI для пинга в заголовке
 }
 
 const Dropdown: React.FC<DropdownProps> = ({
@@ -22,6 +24,7 @@ const Dropdown: React.FC<DropdownProps> = ({
   selectedItem,
   onSelect,
   disabled = false,
+  serverUri,
 }) => {
   const [isDropdownActive, setIsDropdownActive] = useState(false)
 
@@ -34,6 +37,7 @@ const Dropdown: React.FC<DropdownProps> = ({
         isDropdownActive={isDropdownActive}
         setIsDropdownActive={setIsDropdownActive}
         disabled={disabled}
+        serverUri={serverUri} // передаем URI для пинга
       />
       {!disabled && (
         <DropdownContent

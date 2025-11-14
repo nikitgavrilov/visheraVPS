@@ -1,9 +1,8 @@
-// SelectServer.tsx
+// components/parts/home/SelectServer/SelectServer.tsx
 import React from "react"
 import styles from "./SelectServer.module.scss"
 import { useTranslation } from "react-i18next"
 import { IServer } from "../../../../types/IServer"
-import { ISelectableItem } from "../../../../types/ISelectableItem"
 import Dropdown from "../../../UI/Dropdown/Dropdown"
 
 interface SelectServerProps {
@@ -13,25 +12,28 @@ interface SelectServerProps {
   loading: boolean
   isEmpty: boolean
   isUnauthorized: boolean
-  disabled?: boolean // Добавляем пропс disabled
+  disabled?: boolean
 }
 
-const UNAUTHORIZED_ITEM: ISelectableItem = {
+const UNAUTHORIZED_ITEM: IServer = {
   id: "-1",
   title: "Unauthorized user",
   icon: <div>🔒</div>,
+  uri: "",
 }
 
-const LOADING_ITEM: ISelectableItem = {
+const LOADING_ITEM: IServer = {
   id: "-2",
   title: "Loading...",
   icon: <div>⏳</div>,
+  uri: "",
 }
 
-const EMPTY_ITEM: ISelectableItem = {
+const EMPTY_ITEM: IServer = {
   id: "-3",
   title: "No servers available",
   icon: <div>⚠️</div>,
+  uri: "",
 }
 
 const SelectServer: React.FC<SelectServerProps> = ({
@@ -41,12 +43,12 @@ const SelectServer: React.FC<SelectServerProps> = ({
   loading,
   isEmpty,
   isUnauthorized,
-  disabled = false, // Добавляем пропс disabled
+  disabled = false,
 }) => {
   const { t } = useTranslation()
 
-  const handleServerSelect = (item: ISelectableItem) => {
-    if (disabled) return // Добавляем проверку на disabled
+  const handleServerSelect = (item: IServer) => {
+    if (disabled) return
     const selected = servers.find((server: IServer) => server.id === item.id)
     if (selected) {
       console.log("🎯 [SelectServer] Manual server selection:", selected.title)
@@ -54,25 +56,16 @@ const SelectServer: React.FC<SelectServerProps> = ({
     }
   }
 
-  const selectableServers: ISelectableItem[] = servers.map((server: IServer) => ({
-    id: server.id,
-    title: server.title,
-    icon: server.icon,
-  }))
-
   const getDropdownProps = () => {
     if (disabled) {
       return {
         title: selectedServer?.title || "Select Server",
         icon: selectedServer?.icon || <div>🌐</div>,
-        content: [] as ISelectableItem[],
+        content: [] as IServer[],
         selectedItem: selectedServer
-          ? {
-              id: selectedServer.id,
-              title: selectedServer.title,
-              icon: selectedServer.icon,
-            }
-          : { id: "-4", title: "Select Server", icon: <div>🌐</div> },
+          ? selectedServer
+          : { id: "-4", title: "Select Server", icon: <div>🌐</div>, uri: "" },
+        serverUri: selectedServer?.uri, // передаем URI для пинга
         disabled: true,
       }
     }
@@ -81,8 +74,9 @@ const SelectServer: React.FC<SelectServerProps> = ({
       return {
         title: UNAUTHORIZED_ITEM.title,
         icon: UNAUTHORIZED_ITEM.icon,
-        content: [] as ISelectableItem[],
+        content: [] as IServer[],
         selectedItem: UNAUTHORIZED_ITEM,
+        serverUri: undefined,
         disabled: true,
       }
     }
@@ -91,8 +85,9 @@ const SelectServer: React.FC<SelectServerProps> = ({
       return {
         title: t("loading") || LOADING_ITEM.title,
         icon: LOADING_ITEM.icon,
-        content: [] as ISelectableItem[],
+        content: [] as IServer[],
         selectedItem: LOADING_ITEM,
+        serverUri: undefined,
         disabled: true,
       }
     }
@@ -101,26 +96,22 @@ const SelectServer: React.FC<SelectServerProps> = ({
       return {
         title: EMPTY_ITEM.title,
         icon: EMPTY_ITEM.icon,
-        content: [] as ISelectableItem[],
+        content: [] as IServer[],
         selectedItem: EMPTY_ITEM,
+        serverUri: undefined,
         disabled: true,
       }
     }
 
-    const selectedItem = selectedServer
-      ? {
-          id: selectedServer.id,
-          title: selectedServer.title,
-          icon: selectedServer.icon,
-        }
-      : selectableServers[0] // Всегда есть хотя бы один сервер
+    const selectedItem = selectedServer || servers[0]
 
     return {
       title: selectedItem.title,
       icon: selectedItem.icon,
-      content: selectableServers,
+      content: servers,
       selectedItem,
-      disabled: disabled, // Передаем состояние disabled в Dropdown
+      serverUri: selectedItem.uri, // передаем URI для пинга
+      disabled: disabled,
     }
   }
 

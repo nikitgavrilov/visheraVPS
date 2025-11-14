@@ -1,6 +1,9 @@
+// components/UI/Dropdown/DropdownHeader/DropdownHeader.tsx
 import React, { Dispatch, SetStateAction } from "react"
 import styles from "./DropdownHeader.module.scss"
 import Arrow from "../../../../icons/arrows/Arrow"
+import { usePingWithConnection } from "../../../../hooks/tauri/usePingWithConnection"
+import PingDisplay from "../../PingDisplay/PingDisplay"
 
 interface DropdownHeaderProps {
   title: string
@@ -9,6 +12,7 @@ interface DropdownHeaderProps {
   isDropdownActive: boolean
   setIsDropdownActive: Dispatch<SetStateAction<boolean>>
   disabled?: boolean
+  serverUri?: string
 }
 
 const DropdownHeader: React.FC<DropdownHeaderProps> = ({
@@ -18,7 +22,11 @@ const DropdownHeader: React.FC<DropdownHeaderProps> = ({
   isDropdownActive,
   setIsDropdownActive,
   disabled = false,
+  serverUri,
 }) => {
+  // Используем хук с учетом подключения
+  const { ping, loading, error } = usePingWithConnection(serverUri || "", 3000)
+
   const toggleDropdown = () => {
     if (!disabled) {
       setIsDropdownActive(prev => !prev)
@@ -44,6 +52,15 @@ const DropdownHeader: React.FC<DropdownHeaderProps> = ({
               <h2 className={styles.title}>{title}</h2>
               <div className={styles.icon}>{icon}</div>
             </>
+          )}
+        </div>
+        <div className={styles.middle}>
+          {serverUri && (
+            <PingDisplay
+              ping={ping}
+              loading={loading}
+              error={error}
+            />
           )}
         </div>
         {!disabled && (
