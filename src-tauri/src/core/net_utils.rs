@@ -70,7 +70,8 @@ async fn calculate_adaptive_timeout(host: &str) -> Duration {
         // Если данные свежие (менее 5 минут), используем их
         if timestamp.elapsed() < Duration::from_secs(300) {
             // Таймаут = 3 * средняя задержка + 1 секунда, но не менее 2 и не более 10 секунд
-            let calculated_timeout = (*avg_latency * 3).max(2000).min(10000);
+            // Используем saturating_mul для избежания переполнения
+            let calculated_timeout = avg_latency.saturating_mul(3).max(2000).min(10000);
             return Duration::from_millis(calculated_timeout);
         }
     }
@@ -82,9 +83,10 @@ async fn calculate_adaptive_timeout(host: &str) -> Duration {
 async fn update_latency_stats(host: &str, latency: u64) {
     let mut cache_guard = LATENCY_CACHE.lock().await;
 
-    // Простое скользящее среднее
+    // Простое скользящее среднее с защитой от переполнения
     if let Some((old_avg, _)) = cache_guard.get(host) {
-        let new_avg = (old_avg + latency) / 2;
+        // Используем saturating_add для избежания переполнения
+        let new_avg = old_avg.saturating_add(latency) / 2;
         cache_guard.insert(host.to_string(), (new_avg, Instant::now()));
     } else {
         cache_guard.insert(host.to_string(), (latency, Instant::now()));
