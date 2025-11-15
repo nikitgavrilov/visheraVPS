@@ -26,6 +26,10 @@ pub struct DatabaseConfig {
     pub acquire_timeout: Duration,
     pub idle_timeout: Duration,
     pub max_lifetime: Duration,
+    pub connect_timeout: Duration,
+    pub health_check_interval: Duration,
+    pub retry_attempts: u32,
+    pub retry_delay: Duration,
 }
 
 impl Default for DatabaseConfig {
@@ -34,9 +38,13 @@ impl Default for DatabaseConfig {
             url: "mysql://vishera_user:l7SO8mzasEfAPja@146.19.247.155:3306/vishera_db".to_string(),
             max_connections: 20,
             min_connections: 5,
-            acquire_timeout: Duration::from_secs(10),
+            acquire_timeout: Duration::from_secs(30),
             idle_timeout: Duration::from_secs(300),
             max_lifetime: Duration::from_secs(1800),
+            connect_timeout: Duration::from_secs(30),
+            health_check_interval: Duration::from_secs(60),
+            retry_attempts: 3,
+            retry_delay: Duration::from_secs(5),
         }
     }
 }
@@ -47,6 +55,7 @@ pub struct DatabaseManager {
     config: DatabaseConfig,
     columns_cache: Mutex<Option<(Vec<String>, Instant)>>,
     cache_valid: AtomicBool,
+    // Убрано неиспользуемое поле health_check_task
 }
 
 impl DatabaseManager {
@@ -59,6 +68,55 @@ impl DatabaseManager {
     }
 
     pub async fn with_config(config: DatabaseConfig) -> Result<Self, VisheraError> {
+        let pool = Self::create_pool_with_retry(&config).await?;
+
+        let manager = DatabaseManager {
+            pool,
+            config,
+            columns_cache: Mutex::new(None),
+            cache_valid: AtomicBool::new(false),
+        };
+
+        Ok(manager)
+    }
+
+    async fn create_pool_with_retry(config: &DatabaseConfig) -> Result<Pool<MySql>, VisheraError> {
+        let mut last_error = None;
+
+        for attempt in 0..config.retry_attempts {
+            match Self::create_pool(config).await {
+                Ok(pool) => {
+                    if attempt > 0 {
+                        log::info!(
+                            "✅ Database connection established after {} attempts",
+                            attempt + 1
+                        );
+                    }
+                    return Ok(pool);
+                }
+                Err(e) => {
+                    last_error = Some(e);
+                    if attempt < config.retry_attempts - 1 {
+                        let delay = config.retry_delay * (attempt + 1);
+                        log::warn!(
+                            "⚠️ Database connection attempt {}/{} failed: {}. Retrying in {:?}...",
+                            attempt + 1,
+                            config.retry_attempts,
+                            last_error.as_ref().unwrap(),
+                            delay
+                        );
+                        tokio::time::sleep(delay).await;
+                    }
+                }
+            }
+        }
+
+        Err(last_error.unwrap_or_else(|| {
+            VisheraError::DatabaseError("All database connection attempts failed".to_string())
+        }))
+    }
+
+    async fn create_pool(config: &DatabaseConfig) -> Result<Pool<MySql>, VisheraError> {
         let pool = MySqlPoolOptions::new()
             .max_connections(config.max_connections)
             .min_connections(config.min_connections)
@@ -68,7 +126,6 @@ impl DatabaseManager {
             .test_before_acquire(true)
             .after_connect(|conn, _meta| {
                 Box::pin(async move {
-                    // ИСПРАВЛЕНИЕ: Создаем отдельные мутабельные ссылки для каждого запроса
                     {
                         let conn_ref = &mut *conn;
                         sqlx::query("SET SESSION wait_timeout = 300")
@@ -90,12 +147,7 @@ impl DatabaseManager {
                 VisheraError::DatabaseError(format!("Failed to connect to database: {}", e))
             })?;
 
-        Ok(DatabaseManager {
-            pool,
-            config,
-            columns_cache: Mutex::new(None),
-            cache_valid: AtomicBool::new(false),
-        })
+        Ok(pool)
     }
 
     pub async fn get_user_by_id(&self, user_id: &str) -> Result<Option<User>, VisheraError> {

@@ -5,6 +5,7 @@ use once_cell::sync::OnceCell;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use tauri::{Listener, Manager};
 use tokio::sync::Mutex;
 
@@ -29,6 +30,10 @@ static SESSION_INITIALIZED: std::sync::atomic::AtomicBool =
 
 // Глобальные метрики производительности
 static PERFORMANCE_METRICS: OnceCell<Arc<GlobalMetrics>> = OnceCell::new();
+
+// Защита от множественной одновременной инициализации
+static BACKEND_INITIALIZATION_IN_PROGRESS: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Debug)]
 struct GlobalMetrics {
@@ -151,21 +156,84 @@ pub fn get_app_data_file(filename: &str) -> Result<PathBuf, VisheraError> {
     Ok(get_app_data_dir()?.join(filename))
 }
 
+async fn initialize_database_with_retry(
+    database_url: &str,
+) -> Result<DatabaseManager, VisheraError> {
+    let max_attempts = 3;
+    let mut last_error = None;
+
+    for attempt in 0..max_attempts {
+        log::info!(
+            "🔄 Database initialization attempt {}/{}",
+            attempt + 1,
+            max_attempts
+        );
+
+        match DatabaseManager::new(database_url).await {
+            Ok(db_manager) => {
+                if attempt > 0 {
+                    log::info!(
+                        "✅ Database initialized successfully after {} attempts",
+                        attempt + 1
+                    );
+                }
+                return Ok(db_manager);
+            }
+            Err(e) => {
+                last_error = Some(e);
+                if attempt < max_attempts - 1 {
+                    let delay = Duration::from_secs(5 * (attempt + 1));
+                    log::warn!(
+                        "⚠️ Database initialization attempt {}/{} failed: {}. Retrying in {:?}...",
+                        attempt + 1,
+                        max_attempts,
+                        last_error.as_ref().unwrap(),
+                        delay
+                    );
+                    tokio::time::sleep(delay).await;
+                }
+            }
+        }
+    }
+
+    Err(last_error.unwrap_or_else(|| {
+        VisheraError::DatabaseError("All database initialization attempts failed".to_string())
+    }))
+}
+
 pub async fn init_vishera_backend() -> Result<(), VisheraError> {
+    // Защита от множественной одновременной инициализации
+    if BACKEND_INITIALIZATION_IN_PROGRESS.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        log::info!("🔄 Backend initialization already in progress, waiting...");
+        // Ждем завершения текущей инициализации
+        tokio::time::sleep(Duration::from_secs(10)).await;
+        if is_backend_initialized() {
+            BACKEND_INITIALIZATION_IN_PROGRESS.store(false, std::sync::atomic::Ordering::SeqCst);
+            return Ok(());
+        } else {
+            BACKEND_INITIALIZATION_IN_PROGRESS.store(false, std::sync::atomic::Ordering::SeqCst);
+            return Err(VisheraError::Other(
+                "Backend initialization timeout".to_string(),
+            ));
+        }
+    }
+
     let start_time = std::time::Instant::now();
 
     log::info!("🚀 Initializing Vishera backend...");
 
     if SESSION_INITIALIZED.load(std::sync::atomic::Ordering::SeqCst) {
         log::info!("✅ Vishera backend already initialized");
+        BACKEND_INITIALIZATION_IN_PROGRESS.store(false, std::sync::atomic::Ordering::SeqCst);
         return Ok(());
     }
 
     // Инициализируем метрики
     let metrics = Arc::new(GlobalMetrics::new());
-    PERFORMANCE_METRICS
-        .set(metrics.clone())
-        .map_err(|_| VisheraError::Other("Failed to initialize metrics".to_string()))?;
+    PERFORMANCE_METRICS.set(metrics.clone()).map_err(|_| {
+        BACKEND_INITIALIZATION_IN_PROGRESS.store(false, std::sync::atomic::Ordering::SeqCst);
+        VisheraError::Other("Failed to initialize metrics".to_string())
+    })?;
 
     // Устанавливаем переменную окружения RUST_LOG, если она не установлена
     if std::env::var("RUST_LOG").is_err() {
@@ -178,14 +246,21 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
         "mysql://vishera_user:l7SO8mzasEfAPja@146.19.247.155:3306/vishera_db".to_string();
 
     log::info!("Trying database URL: {}", database_url);
-    let db_manager = DatabaseManager::new(&database_url).await.map_err(|e| {
-        metrics.record_error();
-        log::warn!("❌ Database connection failed: {}", e);
-        e
-    })?;
+
+    // Добавляем повторные попытки для инициализации БД
+    let db_manager = match initialize_database_with_retry(&database_url).await {
+        Ok(db_manager) => db_manager,
+        Err(e) => {
+            BACKEND_INITIALIZATION_IN_PROGRESS.store(false, std::sync::atomic::Ordering::SeqCst);
+            metrics.record_error();
+            log::error!("❌ All database initialization attempts failed: {}", e);
+            return Err(e);
+        }
+    };
 
     let db_arc = Arc::new(db_manager);
     DATABASE_MANAGER.set(db_arc.clone()).map_err(|_| {
+        BACKEND_INITIALIZATION_IN_PROGRESS.store(false, std::sync::atomic::Ordering::SeqCst);
         metrics.record_error();
         VisheraError::Other("Failed to initialize database manager".to_string())
     })?;
@@ -200,6 +275,7 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
     log::info!("🔐 Initializing authentication manager...");
     let auth_manager = Arc::new(AuthManager::new(db_arc.clone()));
     AUTH_MANAGER.set(auth_manager.clone()).map_err(|_| {
+        BACKEND_INITIALIZATION_IN_PROGRESS.store(false, std::sync::atomic::Ordering::SeqCst);
         metrics.record_error();
         VisheraError::Other("Failed to initialize auth manager".to_string())
     })?;
@@ -227,6 +303,7 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
 
     let manager = Arc::new(Mutex::new(create_vishera_manager()));
     VISHERA_MANAGER.set(manager).map_err(|_| {
+        BACKEND_INITIALIZATION_IN_PROGRESS.store(false, std::sync::atomic::Ordering::SeqCst);
         metrics.record_error();
         VisheraError::Other("Failed to initialize global manager".to_string())
     })?;
@@ -237,11 +314,30 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
     let startup_time = start_time.elapsed().as_millis() as u64;
     metrics.set_startup_time(startup_time);
 
+    BACKEND_INITIALIZATION_IN_PROGRESS.store(false, std::sync::atomic::Ordering::SeqCst);
+
     log::info!(
         "✅ Vishera backend initialized successfully in {}ms",
         startup_time
     );
     Ok(())
+}
+
+// Добавляем функцию для принудительной переинициализации
+pub async fn reinitialize_backend() -> Result<(), VisheraError> {
+    log::info!("🔄 Forcing backend reinitialization...");
+
+    // Сначала останавливаем текущий бэкенд
+    if let Err(e) = shutdown_vishera_backend().await {
+        log::warn!("⚠️ Error during shutdown before reinitialization: {}", e);
+    }
+
+    // Сбрасываем флаги инициализации
+    SESSION_INITIALIZED.store(false, std::sync::atomic::Ordering::SeqCst);
+    BACKEND_INITIALIZATION_IN_PROGRESS.store(false, std::sync::atomic::Ordering::SeqCst);
+
+    // Переинициализируем
+    init_vishera_backend().await
 }
 
 pub async fn shutdown_vishera_backend() -> Result<(), VisheraError> {
@@ -644,10 +740,31 @@ pub fn run() {
             }
 
             tauri::async_runtime::block_on(async {
-                if let Err(e) = init_vishera_backend().await {
-                    eprintln!("Failed to initialize backend: {}", e);
-                } else {
-                    println!("✅ Backend initialized successfully");
+                // Добавляем повторные попытки инициализации бэкенда
+                match init_vishera_backend().await {
+                    Ok(()) => {
+                        log::info!("✅ Backend initialized successfully");
+                    }
+                    Err(e) => {
+                        log::error!("❌ Backend initialization failed: {}", e);
+                        log::info!("🔄 Attempting to reinitialize backend...");
+
+                        // Попытка переинициализации через 5 секунд
+                        tokio::time::sleep(Duration::from_secs(5)).await;
+
+                        match reinitialize_backend().await {
+                            Ok(()) => {
+                                log::info!("✅ Backend reinitialized successfully");
+                            }
+                            Err(e2) => {
+                                log::error!("❌ Backend reinitialization failed: {}", e2);
+                                // Приложение может работать в ограниченном режиме без БД
+                                log::warn!(
+                                    "⚠️ Application running in limited mode without database"
+                                );
+                            }
+                        }
+                    }
                 }
             });
             Ok(())
