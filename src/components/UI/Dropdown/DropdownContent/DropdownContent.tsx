@@ -10,7 +10,8 @@ interface DropdownContentProps {
   isDropdownActive: boolean
   selectedItem: IServer
   onSelect: (item: IServer) => void
-  showPing?: boolean // Новый пропс
+  showPing?: boolean
+  absolute?: boolean
 }
 
 const DropdownContent = memo(
@@ -20,6 +21,7 @@ const DropdownContent = memo(
     selectedItem,
     onSelect,
     showPing = false,
+    absolute = true,
   }: DropdownContentProps) => {
     const filteredContent = useMemo(
       () => content.filter(item => item.id !== selectedItem.id),
@@ -27,10 +29,9 @@ const DropdownContent = memo(
     )
 
     return (
-      <div className={styles.wrapper}>
+      <div className={`${styles.wrapper} ${absolute ? styles.absolute : styles.static}`}>
         <ul className={`${styles.content} ${isDropdownActive ? styles.active : ""}`}>
-          {filteredContent.map(server => {
-            // Используем хук с учетом подключения только если showPing = true
+          {filteredContent.map((server, index) => {
             const { ping, loading, error } = usePingWithConnection(
               showPing ? server.uri : "",
               showPing ? 2500 : 0
@@ -44,15 +45,15 @@ const DropdownContent = memo(
               >
                 <div className={styles.icon}>{server.icon}</div>
                 <h2 className={styles.title}>{server.title}</h2>
-                <div className={styles.ping}>
-                  {showPing && ( // Показываем пинг только если showPing = true
+                {showPing && (
+                  <div className={styles.ping}>
                     <PingDisplay
                       ping={ping}
                       loading={loading}
                       error={error}
                     />
-                  )}
-                </div>
+                  </div>
+                )}
               </li>
             )
           })}

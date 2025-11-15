@@ -1,3 +1,4 @@
+// components/parts/settings/SettingsList/SettingsList.tsx
 import React from "react"
 import styles from "./SettingsList.module.scss"
 import { useTranslation } from "react-i18next"
@@ -63,6 +64,7 @@ const SettingsList: React.FC = () => {
         content={THEMES}
         onSelect={handleThemeSelect}
         selectedItem={selectedTheme}
+        absoluteContent={false} // Отключаем абсолютное позиционирование для Settings
       />
 
       <Dropdown
@@ -72,6 +74,7 @@ const SettingsList: React.FC = () => {
         content={languages}
         onSelect={handleLanguageSelect}
         selectedItem={selectedLanguage}
+        absoluteContent={false} // Отключаем абсолютное позиционирование для Settings
       />
     </div>
   )

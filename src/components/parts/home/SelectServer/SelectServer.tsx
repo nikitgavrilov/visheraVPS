@@ -66,8 +66,9 @@ const SelectServer: React.FC<SelectServerProps> = ({
           ? selectedServer
           : { id: "-4", title: "Select Server", icon: <div>🌐</div>, uri: "" },
         serverUri: selectedServer?.uri,
-        showPing: true, // Включаем пинг даже в disabled режиме
+        showPing: true,
         disabled: true,
+        absoluteContent: true, // Явно указываем абсолютное позиционирование для Home
       }
     }
 
@@ -78,8 +79,9 @@ const SelectServer: React.FC<SelectServerProps> = ({
         content: [] as IServer[],
         selectedItem: UNAUTHORIZED_ITEM,
         serverUri: undefined,
-        showPing: false, // Не показываем пинг для неавторизованных
+        showPing: false,
         disabled: true,
+        absoluteContent: true, // Явно указываем абсолютное позиционирование для Home
       }
     }
 
@@ -90,8 +92,9 @@ const SelectServer: React.FC<SelectServerProps> = ({
         content: [] as IServer[],
         selectedItem: LOADING_ITEM,
         serverUri: undefined,
-        showPing: false, // Не показываем пинг при загрузке
+        showPing: false,
         disabled: true,
+        absoluteContent: true, // Явно указываем абсолютное позиционирование для Home
       }
     }
 
@@ -102,8 +105,9 @@ const SelectServer: React.FC<SelectServerProps> = ({
         content: [] as IServer[],
         selectedItem: EMPTY_ITEM,
         serverUri: undefined,
-        showPing: false, // Не показываем пинг при пустом списке
+        showPing: false,
         disabled: true,
+        absoluteContent: true, // Явно указываем абсолютное позиционирование для Home
       }
     }
 
@@ -115,8 +119,9 @@ const SelectServer: React.FC<SelectServerProps> = ({
       content: servers,
       selectedItem,
       serverUri: selectedItem.uri,
-      showPing: true, // Включаем отображение пинга для SelectServer
+      showPing: true,
       disabled: disabled,
+      absoluteContent: true, // Явно указываем абсолютное позиционирование для Home
     }
   }
 

@@ -1,22 +1,18 @@
 // components/UI/Dropdown/DropdownContent/DropdownContent.module.scss
 .wrapper {
-  position: relative;
   width: 100%;
+
+  &.absolute {
+    position: relative;
+  }
+
+  &.static {
+    // Для статического позиционирования - обычный поток документа
+  }
 }
 
 .content {
-  position: absolute;
-  z-index: 1000;
-  top: 100%;
-  left: 0;
-  right: 0;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.3s, top 0.3s;
-
-  max-height: 230px;
-  overflow-y: auto;
-
+  // Общие стили для контента
   background-color: var(--bg-color);
   color: var(--text-color);
   border-left: 0.5px solid #c8c8c8;
@@ -24,11 +20,46 @@
   border-bottom: 0.5px solid #c8c8c8;
   border-bottom-left-radius: 10px;
   border-bottom-right-radius: 10px;
-
   margin: 0;
   padding: 0;
   list-style: none;
 
+  // Анимация для обоих режимов
+  transition: all 0.3s ease;
+  overflow: hidden;
+
+  // Начальное состояние - скрыто
+  max-height: 0;
+  opacity: 0;
+  transform: translateY(-10px);
+  pointer-events: none;
+
+  // Стили для абсолютного позиционирования
+  .wrapper.absolute & {
+    position: absolute;
+    z-index: 1000;
+    top: 100%;
+    left: 0;
+    right: 0;
+  }
+
+  // Стили для статического позиционирования
+  .wrapper.static & {
+    position: static;
+    margin-top: -1px;
+    // Добавляем border-top только для статического режима
+    border-top: 0.5px solid #c8c8c8;
+  }
+
+  // Активное состояние
+  &.active {
+    max-height: 500px; // Достаточно большое значение для плавной анимации
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: all;
+  }
+
+  // Стили для элементов списка
   .item {
     padding: 12px 8px;
     display: flex;
@@ -37,6 +68,7 @@
     transition: background-color 0.3s;
     cursor: pointer;
 
+    // Border-top для всех элементов кроме первого
     &:not(:first-child) {
       border-top: 0.5px solid #c8c8c8;
     }
@@ -67,9 +99,4 @@
       align-items: center;
     }
   }
-}
-
-.content.active {
-  opacity: 1;
-  pointer-events: all;
 }

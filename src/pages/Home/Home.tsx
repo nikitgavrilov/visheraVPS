@@ -9,6 +9,7 @@ import Regimes from "../../components/parts/home/Regimes/Regimes"
 import { useRegimeStorage } from "../../hooks/useRegimeStorage"
 import { useHomeConnection } from "../../hooks/tauri/useHomeConnection"
 import { useServers } from "../../hooks/useServers"
+import { useSubscriptionInfo } from "../../hooks/tauri/useSubscriptionUnfo" // Добавляем импорт
 
 const Home: React.FC = () => {
   const { currentRegime, handleRegimeChange } = useRegimeStorage()
@@ -26,6 +27,13 @@ const Home: React.FC = () => {
   } = useHomeConnection(currentRegime)
 
   const { servers, loading: serversLoading, isEmpty, isUnauthorized } = useServers()
+  const { subscriptionInfo, loading: subscriptionLoading } = useSubscriptionInfo() // Добавляем подписку
+
+  // Проверяем, истекла ли подписка
+  const isSubscriptionExpired = subscriptionInfo?.status === "Expired"
+
+  // Кнопка отключается если: обычные условия ИЛИ подписка истекла
+  const finalIsDisabled = isDisabled || isSubscriptionExpired
 
   const errorMessage = validationError || connectionError
   const errorType = validationError ? "validation" : "connection"
@@ -47,8 +55,9 @@ const Home: React.FC = () => {
         isConnected={status?.connected || false}
         isConnecting={isConnecting}
         onPowerToggle={handlePowerToggle}
-        disabled={isDisabled}
+        disabled={finalIsDisabled} // Используем обновленный проп
         isReconnecting={isReconnecting}
+        subscriptionExpired={isSubscriptionExpired} // Передаем информацию об истекшей подписке
       />
       <Regimes
         currentRegime={currentRegime}
