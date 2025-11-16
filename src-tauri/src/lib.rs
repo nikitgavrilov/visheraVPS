@@ -17,8 +17,8 @@ pub use core::{
 
 use crate::core::commands::{
     authenticate_user, auto_dns_configure, check_subscription_status, connect, connect_to_location,
-    disconnect, generate_advanced_rule_config, generate_dns_config, get_app_status,
-    get_available_locations, get_subscription_info, get_user_session, logout_user,
+    disconnect, force_subscription_check, generate_advanced_rule_config, generate_dns_config,
+    get_app_status, get_available_locations, get_subscription_info, get_user_session, logout_user,
     ping_server_endpoint, validate_session,
 };
 
@@ -201,6 +201,41 @@ async fn initialize_database_with_retry(
     }))
 }
 
+// Добавим функцию для фоновой проверки подписки
+pub async fn start_subscription_monitor() {
+    let auth_manager = get_auth_manager();
+
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(tokio::time::Duration::from_secs(300)); // Каждые 5 минут
+
+        loop {
+            interval.tick().await;
+
+            // Проверяем только если есть активная сессия
+            if let Ok(session) = auth_manager.validate_session().await {
+                match auth_manager.check_subscription_status().await {
+                    Ok(_) => {
+                        log::debug!(
+                            "✅ Subscription monitor: valid for user {}",
+                            session.user_id
+                        );
+                    }
+                    Err(VisheraError::SubscriptionExpired) => {
+                        log::warn!(
+                            "📅 Subscription monitor: expired for user {}",
+                            session.user_id
+                        );
+                        // Уведомление для UI можно отправить через события Tauri
+                    }
+                    Err(e) => {
+                        log::debug!("Subscription monitor check failed: {}", e);
+                    }
+                }
+            }
+        }
+    });
+}
+
 pub async fn init_vishera_backend() -> Result<(), VisheraError> {
     // Защита от множественной одновременной инициализации
     if BACKEND_INITIALIZATION_IN_PROGRESS.swap(true, std::sync::atomic::Ordering::SeqCst) {
@@ -280,6 +315,31 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
         VisheraError::Other("Failed to initialize auth manager".to_string())
     })?;
     log::info!("✅ Authentication manager initialized");
+
+    // После инициализации менеджера аутентификации проверяем активную сессию
+    if let Some(auth_manager) = AUTH_MANAGER.get() {
+        // Пытаемся загрузить существующую сессию
+        if let Ok(session) = auth_manager.validate_session().await {
+            log::info!("📋 Loaded existing session for user: {}", session.user_id);
+
+            // Проверяем статус подписки при запуске
+            match auth_manager.check_subscription_status().await {
+                Ok(_) => {
+                    log::info!("✅ Subscription valid for user: {}", session.user_id);
+                }
+                Err(VisheraError::SubscriptionExpired) => {
+                    log::warn!(
+                        "📅 Subscription expired on startup for user: {}",
+                        session.user_id
+                    );
+                    // Сессия уже очищена в check_subscription_status
+                }
+                Err(e) => {
+                    log::warn!("⚠️ Subscription check failed on startup: {}", e);
+                }
+            }
+        }
+    }
 
     log::info!("🔧 Starting automatic DNS configuration...");
     let dns_tester = DnsTester::new();
@@ -744,6 +804,9 @@ pub fn run() {
                 match init_vishera_backend().await {
                     Ok(()) => {
                         log::info!("✅ Backend initialized successfully");
+
+                        // Запускаем монитор подписки
+                        start_subscription_monitor().await;
                     }
                     Err(e) => {
                         log::error!("❌ Backend initialization failed: {}", e);
@@ -755,6 +818,9 @@ pub fn run() {
                         match reinitialize_backend().await {
                             Ok(()) => {
                                 log::info!("✅ Backend reinitialized successfully");
+
+                                // Запускаем монитор подписки
+                                start_subscription_monitor().await;
                             }
                             Err(e2) => {
                                 log::error!("❌ Backend reinitialization failed: {}", e2);
@@ -785,7 +851,8 @@ pub fn run() {
             generate_dns_config,
             ping_server_endpoint,
             crate::core::commands::health_check,
-            generate_advanced_rule_config
+            generate_advanced_rule_config,
+            force_subscription_check
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -143,6 +143,15 @@ async fn main() -> Result<(), VisheraError> {
                             );
                             println!("   Authenticated at: {}", session.authenticated_at);
 
+                            // Проверяем статус подписки
+                            if let Err(VisheraError::SubscriptionExpired) =
+                                auth_manager.check_subscription_status().await
+                            {
+                                println!("❌ Subscription expired!");
+                            } else {
+                                println!("✅ Subscription active");
+                            }
+
                             // Показываем доступные локации
                             let available_locations: Vec<_> = session
                                 .servers
@@ -158,6 +167,11 @@ async fn main() -> Result<(), VisheraError> {
                             } else {
                                 println!("   No locations available");
                             }
+                        }
+                        Err(VisheraError::SubscriptionExpired) => {
+                            eprintln!("❌ Authentication failed: Subscription expired");
+                            // Автоматически очищаем сессию
+                            let _ = auth_manager.logout().await;
                         }
                         Err(e) => eprintln!("❌ Authentication failed: {}", e),
                     }

@@ -276,6 +276,37 @@ impl AuthManager {
         }
     }
 
+    /// Проверяет статус подписки пользователя и автоматически очищает сессию при истечении
+    pub async fn check_subscription_status(&self) -> Result<bool, VisheraError> {
+        let session = {
+            let session_guard = self.current_session.lock().await;
+            session_guard.clone()
+        };
+
+        if let Some(session) = session {
+            let today = Utc::now().naive_utc().date();
+            
+            if session.subscription_valid_until < today {
+                log::warn!("📅 Subscription expired for user: {}. Logging out...", session.user_id);
+                
+                // Автоматически очищаем сессию
+                self.logout().await?;
+                return Err(VisheraError::SubscriptionExpired);
+            }
+            
+            // Проверяем, осталось ли меньше 3 дней до окончания подписки
+            let days_remaining = (session.subscription_valid_until - today).num_days();
+            if days_remaining <= 3 {
+                log::info!("⚠️ Subscription for user {} expires in {} days", session.user_id, days_remaining);
+            }
+            
+            Ok(true)
+        } else {
+            Err(VisheraError::Other("No active session".to_string()))
+        }
+    }
+
+    /// Обновляет данные пользователя из БД без переаутентификации
     pub async fn refresh_user_data(&self) -> Result<UserSession, VisheraError> {
         log::info!("🔄 Refreshing user data from database...");
 
@@ -287,6 +318,7 @@ impl AuthManager {
                 .ok_or_else(|| VisheraError::Other("No active session".to_string()))?
         };
 
+        // Получаем актуальные данные из БД
         let user = self
             .db_manager
             .get_user_by_key(&user_key)
@@ -295,35 +327,48 @@ impl AuthManager {
 
         let today = Utc::now().naive_utc().date();
         if user.subscription_day_left < today {
+            log::warn!("📅 Subscription expired during refresh for user: {}", user.user_id);
+            self.logout().await?;
             return Err(VisheraError::SubscriptionExpired);
         }
 
-        let user_id = user.user_id.clone();
-        let subscription_valid_until = user.subscription_day_left;
-
         let updated_session = UserSession {
-            user_id,
-            user_key,
-            subscription_start: Some(user.subscription_date), // Обновляем дату начала подписки
-            subscription_valid_until,
+            user_id: user.user_id.clone(),
+            user_key: user_key.clone(),
+            subscription_start: Some(user.subscription_date),
+            subscription_valid_until: user.subscription_day_left,
             servers: user.servers,
-            authenticated_at: Utc::now(),
+            authenticated_at: Utc::now(), // Обновляем время аутентификации
         };
 
-        // Обновляем список доступных локаций
-        self.update_available_locations(&updated_session.servers)
-            .await;
-
+        // Обновляем сессию
         let mut current_session = self.current_session.lock().await;
         *current_session = Some(updated_session.clone());
 
+        // Сохраняем обновленную сессию
         self.save_session_to_file(&updated_session)?;
 
-        let mut last_update = self.last_update.lock().await;
-        *last_update = Utc::now();
-
-        log::info!("✅ User data refreshed successfully");
+        log::info!("✅ User data refreshed successfully for user: {}", updated_session.user_id);
         Ok(updated_session)
+    }
+
+    /// Проверяет валидность сессии с обновлением данных из БД
+    pub async fn validate_session_with_refresh(&self) -> Result<UserSession, VisheraError> {
+        let session = self.validate_session().await?;
+        
+        // Проверяем, не прошло ли больше 1 часа с последнего обновления
+        let now = Utc::now();
+        let time_since_last_auth = now - session.authenticated_at;
+        
+        if time_since_last_auth.num_hours() >= 1 {
+            // Обновляем данные из БД
+            return self.refresh_user_data().await;
+        }
+        
+        // Проверяем статус подписки
+        self.check_subscription_status().await?;
+        
+        Ok(session)
     }
 
     pub async fn get_current_session(&self) -> Option<UserSession> {
@@ -373,7 +418,7 @@ impl AuthManager {
     }
 
     pub async fn check_location_access(&self, location: &str) -> Result<String, VisheraError> {
-        let session = self.validate_session().await?;
+        let session = self.validate_session_with_refresh().await?;
 
         // Динамически проверяем доступ к локации
         if let Some(server_uri) = session.servers.get(location) {
@@ -389,7 +434,7 @@ impl AuthManager {
     }
 
     pub async fn get_available_locations(&self) -> Result<Vec<(String, String)>, VisheraError> {
-        let session = self.validate_session().await?;
+        let session = self.validate_session_with_refresh().await?;
 
         let mut locations = Vec::new();
 
@@ -408,7 +453,7 @@ impl AuthManager {
     }
 
     pub async fn get_subscription_info(&self) -> Result<(NaiveDate, NaiveDate, i64), VisheraError> {
-        let session = self.validate_session().await?;
+        let session = self.validate_session_with_refresh().await?;
         let today = Utc::now().naive_utc().date();
         let days_left = (session.subscription_valid_until - today).num_days();
 
@@ -419,7 +464,7 @@ impl AuthManager {
     pub async fn get_detailed_subscription_info(
         &self,
     ) -> Result<DetailedSubscriptionInfo, VisheraError> {
-        let session = self.validate_session().await?;
+        let session = self.validate_session_with_refresh().await?;
         let today = Utc::now().naive_utc().date();
         let days_left = (session.subscription_valid_until - today).num_days();
 

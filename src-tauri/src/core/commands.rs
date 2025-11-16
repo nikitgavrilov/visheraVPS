@@ -3,7 +3,7 @@ use crate::{
     auto_configure_dns, generate_custom_rule_config, generate_optimized_dns_config,
     get_auth_manager, get_status, get_vishera_manager, ping_server, quick_connect,
     quick_disconnect, CustomRuleRequest, DnsScanResult, RoutingMode, UserSession, VisheraConfig,
-    VisheraStatus,
+    VisheraError, VisheraStatus,
 };
 use serde_json;
 use std::net::IpAddr;
@@ -207,16 +207,30 @@ pub async fn authenticate_user(user_key: String) -> Result<UserSession, String> 
 #[tauri::command]
 pub async fn get_user_session() -> Result<Option<UserSession>, String> {
     let auth_manager = get_auth_manager();
-    Ok(auth_manager.get_current_session().await)
+
+    // Проверяем статус подписки для активной сессии
+    if let Ok(session) = auth_manager.validate_session_with_refresh().await {
+        Ok(Some(session))
+    } else {
+        Ok(None)
+    }
 }
 
 #[tauri::command]
 pub async fn validate_session() -> Result<UserSession, String> {
     let auth_manager = get_auth_manager();
-    auth_manager.validate_session().await.map_err(|e| {
-        log::error!("Session validation failed: {}", e);
-        e.to_string()
-    })
+
+    // Используем расширенную проверку с обновлением данных
+    auth_manager
+        .validate_session_with_refresh()
+        .await
+        .map_err(|e| {
+            if let VisheraError::SubscriptionExpired = e {
+                log::warn!("Session validation failed: subscription expired");
+            }
+            log::error!("Session validation failed: {}", e);
+            e.to_string()
+        })
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -282,6 +296,16 @@ pub async fn connect_to_location(location: String, mode: String) -> Result<Vishe
     validate_location(&location)?;
 
     let auth_manager = get_auth_manager();
+
+    // Проверяем сессию с обновлением данных
+    let _session = auth_manager
+        .validate_session_with_refresh()
+        .await
+        .map_err(|e| {
+            log::error!("Session validation failed: {}", e);
+            e.to_string()
+        })?;
+
     let routing_mode = match mode.as_str() {
         "global" => RoutingMode::Global,
         "custom ru" => RoutingMode::CustomRu,
@@ -424,13 +448,16 @@ pub async fn get_subscription_info() -> Result<SubscriptionInfo, String> {
         e.to_string()
     })?;
 
-    let (today, valid_until, days_left) = auth_manager.get_subscription_info().await.map_err(|e| {
-        log::error!("Failed to get subscription info: {}", e);
-        e.to_string()
-    })?;
+    let (today, valid_until, days_left) =
+        auth_manager.get_subscription_info().await.map_err(|e| {
+            log::error!("Failed to get subscription info: {}", e);
+            e.to_string()
+        })?;
 
     // Получаем дату начала подписки из сессии (если доступно) или используем дату аутентификации как fallback
-    let subscription_start = session.subscription_start.unwrap_or(session.authenticated_at.naive_utc().date());
+    let subscription_start = session
+        .subscription_start
+        .unwrap_or(session.authenticated_at.naive_utc().date());
 
     Ok(SubscriptionInfo {
         user_id: session.user_id,
@@ -454,10 +481,11 @@ pub struct SubscriptionStatus {
 #[tauri::command]
 pub async fn check_subscription_status() -> Result<SubscriptionStatus, String> {
     let auth_manager = get_auth_manager();
-    let (today, valid_until, days_left) = auth_manager.get_subscription_info().await.map_err(|e| {
-        log::error!("Failed to get subscription status: {}", e);
-        e.to_string()
-    })?;
+    let (today, valid_until, days_left) =
+        auth_manager.get_subscription_info().await.map_err(|e| {
+            log::error!("Failed to get subscription status: {}", e);
+            e.to_string()
+        })?;
 
     Ok(SubscriptionStatus {
         is_active: days_left > 0,
@@ -465,4 +493,22 @@ pub async fn check_subscription_status() -> Result<SubscriptionStatus, String> {
         valid_until,
         today,
     })
+}
+
+// Добавим новую команду для принудительной проверки подписки
+#[tauri::command]
+pub async fn force_subscription_check() -> Result<bool, String> {
+    let auth_manager = get_auth_manager();
+
+    match auth_manager.check_subscription_status().await {
+        Ok(_) => Ok(true),
+        Err(VisheraError::SubscriptionExpired) => {
+            log::warn!("Subscription check: subscription expired");
+            Err("Subscription expired".to_string())
+        }
+        Err(e) => {
+            log::error!("Subscription check failed: {}", e);
+            Err(e.to_string())
+        }
+    }
 }
