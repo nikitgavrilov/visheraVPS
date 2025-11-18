@@ -3,7 +3,7 @@ pub mod core;
 
 use once_cell::sync::OnceCell;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::{Listener, Manager};
@@ -12,7 +12,7 @@ use tokio::sync::Mutex;
 pub use core::{
     AuthManager, DatabaseManager, DnsConfig, DnsScanResult, DnsTester, ResolutionCacheStats,
     RoutingMode, SessionManager, User, UserSession, VisheraConfig, VisheraError, VisheraManager,
-    VisheraStatus, INET4_ADDRESS, TUN_INTERFACE, TUN_MTU,
+    VisheraStatus, CONFIGS_DIR, INET4_ADDRESS, TUN_INTERFACE, TUN_MTU,
 };
 
 use crate::core::commands::{
@@ -128,6 +128,7 @@ pub struct HealthStatus {
     pub metrics: AppMetrics,
 }
 
+/// Получает директорию данных приложения
 pub fn get_app_data_dir() -> Result<PathBuf, VisheraError> {
     #[cfg(windows)]
     {
@@ -149,6 +150,49 @@ pub fn get_app_data_dir() -> Result<PathBuf, VisheraError> {
             std::fs::create_dir_all(&app_dir)?;
             Ok(app_dir)
         }
+    }
+}
+
+/// ПОЛУЧАЕТ ДИРЕКТОРИЮ ДЛЯ RUNTIME КОНФИГОВ (custom_routing.json)
+/// В dev-режиме: %TEMP%/vishera_runtime_configs/
+/// В production: %LOCALAPPDATA%/Vishera/runtime_configs/
+pub fn get_runtime_config_dir() -> Result<PathBuf, VisheraError> {
+    #[cfg(debug_assertions)]
+    {
+        // В dev-режиме используем временную папку, чтобы избежать перезапуска Tauri
+        let dir = std::env::temp_dir().join("vishera_runtime_configs");
+        std::fs::create_dir_all(&dir)?;
+        
+        // Проверяем права записи
+        let test_file = dir.join(".write_test");
+        if std::fs::write(&test_file, "test").is_err() {
+            return Err(VisheraError::IoError(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!("Cannot write to dev runtime config directory: {:?}", dir)
+            )));
+        }
+        let _ = std::fs::remove_file(test_file);
+        
+        Ok(dir)
+    }
+    
+    #[cfg(not(debug_assertions))]
+    {
+        // В production используем папку данных приложения
+        let dir = get_app_data_dir()?.join("runtime_configs");
+        std::fs::create_dir_all(&dir)?;
+        
+        // Проверяем права записи
+        let test_file = dir.join(".write_test");
+        if std::fs::write(&test_file, "test").is_err() {
+            return Err(VisheraError::IoError(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!("Cannot write to runtime config directory: {:?}", dir)
+            )));
+        }
+        let _ = std::fs::remove_file(test_file);
+        
+        Ok(dir)
     }
 }
 
@@ -197,7 +241,7 @@ async fn initialize_database_with_retry(
     }
 
     Err(last_error.unwrap_or_else(|| {
-        VisheraError::DatabaseError("All database initialization attempts failed".to_string())
+        VisheraError::DatabaseError("All database connection attempts failed".to_string())
     }))
 }
 
@@ -256,6 +300,24 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
     let start_time = std::time::Instant::now();
 
     log::info!("🚀 Initializing Vishera backend...");
+
+    // Создаем папку configs, если она не существует
+    let configs_dir = Path::new(CONFIGS_DIR);
+    if !configs_dir.exists() {
+        std::fs::create_dir_all(&configs_dir)?;
+        log::info!("📁 Created configs directory at: {:?}", configs_dir);
+    }
+
+    // Создаем runtime директорию для custom конфигов
+    match get_runtime_config_dir() {
+        Ok(dir) => {
+            log::info!("📁 Runtime config directory: {:?}", dir);
+            log::info!("📁 Application data directory: {:?}", get_app_data_dir());
+        },
+        Err(e) => {
+            log::warn!("⚠️ Failed to create runtime config directory: {}", e);
+        }
+    }
 
     if SESSION_INITIALIZED.load(std::sync::atomic::Ordering::SeqCst) {
         log::info!("✅ Vishera backend already initialized");
@@ -556,7 +618,7 @@ pub fn generate_custom_rule_config(request: CustomRuleRequest) -> Result<(), Vis
         request.ip_cidrs
     );
 
-    let process_rules_path = PathBuf::from("process_routing.json");
+    let process_rules_path = Path::new(CONFIGS_DIR).join("process_routing.json");
     let mut all_process_names = Vec::new();
     let mut all_domains = Vec::new();
     let mut all_domain_suffixes = Vec::new();
@@ -648,14 +710,20 @@ pub fn generate_custom_rule_config(request: CustomRuleRequest) -> Result<(), Vis
         "route_rules": route_rules
     });
 
-    let config_path = PathBuf::from("custom_routing.json");
+    // ИСПОЛЬЗУЕМ RUNTIME ДИРЕКТОРИЮ ВМЕСТО CONFIGS_DIR
+    let config_dir = get_runtime_config_dir()?;
+    let config_path = config_dir.join("custom_routing.json");
+    
+    log::info!("💾 Saving custom config to: {:?}", config_path);
+    log::info!("📂 Runtime config directory: {:?}", config_dir);
+
     fs::write(
         &config_path,
         serde_json::to_string_pretty(&custom_config).map_err(|e| VisheraError::JsonError(e))?,
     )
     .map_err(|e| VisheraError::IoError(e))?;
 
-    log::info!("Custom rule configuration saved to: {:?}", config_path);
+    log::info!("✅ Custom rule configuration saved successfully");
     log::info!("  - Process rules: {}", all_process_names.len());
     log::info!("  - Domain rules: {}", all_domains.len());
     log::info!("  - Domain suffix rules: {}", all_domain_suffixes.len());

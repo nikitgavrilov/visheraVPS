@@ -1,6 +1,7 @@
+// src-tauri/src/core/config.rs
 use crate::core::dns::{DnsScanResult, DnsTester};
 use crate::core::VisheraError;
-use crate::core::{INET4_ADDRESS, TUN_INTERFACE, TUN_MTU};
+use crate::core::{CONFIGS_DIR, INET4_ADDRESS, TUN_INTERFACE, TUN_MTU};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::Path;
@@ -216,7 +217,7 @@ impl VisheraConfig {
                     .as_deref()
                     .unwrap_or("custom_routing_ru.json");
                 validate_rule_filename(rule_path)?;
-                self.generate_rule_rules(rule_path)?
+                self.generate_rule_rules(rule_path).await?
             }
             RoutingMode::Custom => {
                 let custom_path = self
@@ -224,7 +225,7 @@ impl VisheraConfig {
                     .as_deref()
                     .unwrap_or("custom_routing.json");
                 validate_rule_filename(custom_path)?;
-                self.generate_rule_rules(custom_path)?
+                self.generate_rule_rules(custom_path).await?
             }
         };
 
@@ -379,17 +380,41 @@ impl VisheraConfig {
         ]
     }
 
-    fn generate_rule_rules(
+    // НОВЫЙ МЕТОД: Получает правильный путь к файлу правил
+    fn get_rule_file_path(&self, filename: &str) -> Result<std::path::PathBuf, VisheraError> {
+        match filename {
+            "custom_routing.json" => {
+                // Runtime конфиг — в папке данных приложения
+                crate::get_runtime_config_dir()
+                    .map_err(|e| {
+                        VisheraError::InvalidConfig(format!(
+                            "Failed to get runtime config dir: {}",
+                            e
+                        ))
+                    })
+                    .map(|dir| dir.join(filename))
+            }
+            _ => {
+                // Статические конфиги — в исходной папке
+                Ok(Path::new(CONFIGS_DIR).join(filename))
+            }
+        }
+    }
+
+    async fn generate_rule_rules(
         &self,
         rule_file_path: &str,
     ) -> Result<(Vec<serde_json::Value>, String), VisheraError> {
-        if !Path::new(rule_file_path).exists() {
+        // Используем новый метод для получения правильного пути
+        let full_path = self.get_rule_file_path(rule_file_path)?;
+
+        if !full_path.exists() {
             return Err(VisheraError::InvalidConfig(format!(
-                "Rule file not found: {}",
-                rule_file_path
+                "Rule file '{}' not found at {:?}. Please generate it first.",
+                rule_file_path, full_path
             )));
         }
-        let rule_content = std::fs::read_to_string(rule_file_path)
+        let rule_content = std::fs::read_to_string(&full_path)
             .map_err(|e| VisheraError::InvalidConfig(format!("Failed to read rule file: {}", e)))?;
         let rule_config: serde_json::Value = serde_json::from_str(&rule_content)
             .map_err(|e| VisheraError::InvalidConfig(format!("Invalid rule file format: {}", e)))?;
@@ -467,10 +492,11 @@ impl VisheraConfig {
                     .as_deref()
                     .unwrap_or("custom_routing_ru.json");
                 validate_rule_filename(path)?;
-                if !Path::new(path).exists() {
+                let full_path = Path::new(CONFIGS_DIR).join(path);
+                if !full_path.exists() {
                     return Err(VisheraError::InvalidConfig(format!(
-                        "Rule set file not found: {}",
-                        path
+                        "Rule set file not found: {}. Expected at {:?}",
+                        path, full_path
                     )));
                 }
             }
@@ -480,10 +506,14 @@ impl VisheraConfig {
                     .as_deref()
                     .unwrap_or("custom_routing.json");
                 validate_rule_filename(path)?;
-                if !Path::new(path).exists() {
+
+                // ИСПОЛЬЗУЕМ RUNTIME ДИРЕКТОРИЮ ДЛЯ ПРОВЕРКИ
+                let full_path = self.get_rule_file_path(path)?;
+
+                if !full_path.exists() {
                     return Err(VisheraError::InvalidConfig(format!(
-                        "Custom rule set file not found: {}",
-                        path
+                        "Custom rule set file '{}' not found. Please generate custom rules in UI first. Expected at {:?}",
+                        path, full_path
                     )));
                 }
             }
