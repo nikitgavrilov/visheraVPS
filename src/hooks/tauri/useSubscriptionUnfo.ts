@@ -1,5 +1,5 @@
 // hooks/tauri/useSubscriptionInfo.ts
-import { useState, useEffect, useMemo } from "react"
+import { useState, useEffect } from "react"
 import { useAuth } from "./useAuth"
 import {
   getSubscriptionInfo,

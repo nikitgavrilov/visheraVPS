@@ -27,7 +27,7 @@ const Home: React.FC = () => {
   } = useHomeConnection(currentRegime)
 
   const { servers, loading: serversLoading, isEmpty, isUnauthorized } = useServers()
-  const { subscriptionInfo, loading: subscriptionLoading } = useSubscriptionInfo() // Добавляем подписку
+  const { subscriptionInfo } = useSubscriptionInfo() // Добавляем подписку
 
   // Проверяем, истекла ли подписка
   const isSubscriptionExpired = subscriptionInfo?.status === "Expired"

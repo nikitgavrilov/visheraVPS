@@ -4,6 +4,7 @@ import styles from "./SelectServer.module.scss"
 import { useTranslation } from "react-i18next"
 import { IServer } from "../../../../types/IServer"
 import Dropdown from "../../../UI/Dropdown/Dropdown"
+import { IDropdownItem, isServer } from "../../../../types/IDropdownItem" // Добавляем импорт
 
 interface SelectServerProps {
   selectedServer: IServer | null
@@ -47,12 +48,17 @@ const SelectServer: React.FC<SelectServerProps> = ({
 }) => {
   const { t } = useTranslation()
 
-  const handleServerSelect = (item: IServer) => {
+  // Обновляем тип параметра на IDropdownItem
+  const handleServerSelect = (item: IDropdownItem) => {
     if (disabled) return
-    const selected = servers.find((server: IServer) => server.id === item.id)
-    if (selected) {
-      console.log("🎯 [SelectServer] Manual server selection:", selected.title)
-      onServerSelect(selected)
+
+    // Проверяем, что item является IServer
+    if (isServer(item)) {
+      const selected = servers.find((server: IServer) => server.id === item.id)
+      if (selected) {
+        console.log("🎯 [SelectServer] Manual server selection:", selected.title)
+        onServerSelect(selected)
+      }
     }
   }
 
@@ -68,7 +74,7 @@ const SelectServer: React.FC<SelectServerProps> = ({
         serverUri: selectedServer?.uri,
         showPing: true,
         disabled: true,
-        absoluteContent: true, // Явно указываем абсолютное позиционирование для Home
+        absoluteContent: true,
       }
     }
 
@@ -81,7 +87,7 @@ const SelectServer: React.FC<SelectServerProps> = ({
         serverUri: undefined,
         showPing: false,
         disabled: true,
-        absoluteContent: true, // Явно указываем абсолютное позиционирование для Home
+        absoluteContent: true,
       }
     }
 
@@ -94,7 +100,7 @@ const SelectServer: React.FC<SelectServerProps> = ({
         serverUri: undefined,
         showPing: false,
         disabled: true,
-        absoluteContent: true, // Явно указываем абсолютное позиционирование для Home
+        absoluteContent: true,
       }
     }
 
@@ -107,7 +113,7 @@ const SelectServer: React.FC<SelectServerProps> = ({
         serverUri: undefined,
         showPing: false,
         disabled: true,
-        absoluteContent: true, // Явно указываем абсолютное позиционирование для Home
+        absoluteContent: true,
       }
     }
 
@@ -121,7 +127,7 @@ const SelectServer: React.FC<SelectServerProps> = ({
       serverUri: selectedItem.uri,
       showPing: true,
       disabled: disabled,
-      absoluteContent: true, // Явно указываем абсолютное позиционирование для Home
+      absoluteContent: true,
     }
   }
 
@@ -133,7 +139,7 @@ const SelectServer: React.FC<SelectServerProps> = ({
       <Dropdown
         {...dropdownProps}
         isIconLeft={true}
-        onSelect={handleServerSelect}
+        onSelect={handleServerSelect} // Теперь типы совместимы
       />
       {isEmpty && !loading && (
         <div className={styles.warning}>No servers with valid configuration found</div>

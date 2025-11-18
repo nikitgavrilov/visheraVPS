@@ -3,15 +3,15 @@ import React, { useState } from "react"
 import styles from "./Dropdown.module.scss"
 import DropdownHeader from "./DropdownHeader/DropdownHeader"
 import DropdownContent from "./DropdownContent/DropdownContent"
-import { IServer } from "../../../types/IServer"
+import { IDropdownItem } from "../../../types/IDropdownItem"
 
 interface DropdownProps {
   title: string
   icon: React.ReactNode
-  content: IServer[]
+  content: IDropdownItem[]
   isIconLeft: boolean
-  selectedItem: IServer
-  onSelect: (item: IServer) => void
+  selectedItem: IDropdownItem
+  onSelect: (item: IDropdownItem) => void
   disabled?: boolean
   serverUri?: string
   showPing?: boolean

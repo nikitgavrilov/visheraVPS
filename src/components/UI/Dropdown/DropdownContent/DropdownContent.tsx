@@ -3,13 +3,14 @@ import styles from "./DropdownContent.module.scss"
 import { memo, useMemo } from "react"
 import { usePingWithConnection } from "../../../../hooks/tauri/usePingWithConnection"
 import PingDisplay from "../../PingDisplay/PingDisplay"
+import { IDropdownItem } from "../../../../types/IDropdownItem"
 import { IServer } from "../../../../types/IServer"
 
 interface DropdownContentProps {
-  content: IServer[]
+  content: IDropdownItem[]
   isDropdownActive: boolean
-  selectedItem: IServer
-  onSelect: (item: IServer) => void
+  selectedItem: IDropdownItem
+  onSelect: (item: IDropdownItem) => void
   showPing?: boolean
   absolute?: boolean
 }
@@ -31,10 +32,12 @@ const DropdownContent = memo(
     return (
       <div className={`${styles.wrapper} ${absolute ? styles.absolute : styles.static}`}>
         <ul className={`${styles.content} ${isDropdownActive ? styles.active : ""}`}>
-          {filteredContent.map((server, index) => {
+          {filteredContent.map(server => {
+            const isServerItem = (server as IServer).uri !== undefined
+
             const { ping, loading, error } = usePingWithConnection(
-              showPing ? server.uri : "",
-              showPing ? 2500 : 0
+              showPing && isServerItem ? (server as IServer).uri : "",
+              showPing && isServerItem ? 2500 : 0
             )
 
             return (
@@ -45,7 +48,7 @@ const DropdownContent = memo(
               >
                 <div className={styles.icon}>{server.icon}</div>
                 <h2 className={styles.title}>{server.title}</h2>
-                {showPing && (
+                {showPing && isServerItem && (
                   <div className={styles.ping}>
                     <PingDisplay
                       ping={ping}

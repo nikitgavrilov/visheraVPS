@@ -64,7 +64,8 @@ const SettingsList: React.FC = () => {
         content={THEMES}
         onSelect={handleThemeSelect}
         selectedItem={selectedTheme}
-        absoluteContent={false} // Отключаем абсолютное позиционирование для Settings
+        absoluteContent={false}
+        showPing={false}
       />
 
       <Dropdown
@@ -74,7 +75,8 @@ const SettingsList: React.FC = () => {
         content={languages}
         onSelect={handleLanguageSelect}
         selectedItem={selectedLanguage}
-        absoluteContent={false} // Отключаем абсолютное позиционирование для Settings
+        absoluteContent={false}
+        showPing={false}
       />
     </div>
   )
