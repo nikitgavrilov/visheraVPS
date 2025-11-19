@@ -24,6 +24,9 @@ pub const TUN_INTERFACE: &str = "tunVTH";
 pub const TUN_MTU: u32 = 9000;
 pub const INET4_ADDRESS: &str = "172.19.0.1/30";
 
+// Папка для всех конфигурационных файлов
+pub const CONFIGS_DIR: &str = "configs";
+
 pub use auth::{AuthManager, UserSession};
 pub use commands::*;
 pub use config::{RoutingMode, VisheraConfig};
