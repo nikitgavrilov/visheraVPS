@@ -1,4 +1,3 @@
-// pages/Home.tsx
 import React from "react"
 import styles from "./Home.module.scss"
 import Top from "../../components/parts/home/Top/Top"
@@ -9,7 +8,7 @@ import Regimes from "../../components/parts/home/Regimes/Regimes"
 import { useRegimeStorage } from "../../hooks/useRegimeStorage"
 import { useHomeConnection } from "../../hooks/tauri/useHomeConnection"
 import { useServers } from "../../hooks/useServers"
-import { useSubscriptionInfo } from "../../hooks/tauri/useSubscriptionUnfo" // Добавляем импорт
+import { useSubscriptionInfo } from "../../hooks/tauri/useSubscriptionUnfo"
 
 const Home: React.FC = () => {
   const { currentRegime, handleRegimeChange } = useRegimeStorage()
@@ -27,12 +26,10 @@ const Home: React.FC = () => {
   } = useHomeConnection(currentRegime)
 
   const { servers, loading: serversLoading, isEmpty, isUnauthorized } = useServers()
-  const { subscriptionInfo } = useSubscriptionInfo() // Добавляем подписку
+  const { subscriptionInfo } = useSubscriptionInfo()
 
-  // Проверяем, истекла ли подписка
   const isSubscriptionExpired = subscriptionInfo?.status === "Expired"
-
-  // Кнопка отключается если: обычные условия ИЛИ подписка истекла
+  // Блокируем кнопку, если идет загрузка/ошибка ИЛИ если подписка истекла
   const finalIsDisabled = isDisabled || isSubscriptionExpired
 
   const errorMessage = validationError || connectionError
@@ -55,14 +52,14 @@ const Home: React.FC = () => {
         isConnected={status?.connected || false}
         isConnecting={isConnecting}
         onPowerToggle={handlePowerToggle}
-        disabled={finalIsDisabled} // Используем обновленный проп
+        disabled={finalIsDisabled}
         isReconnecting={isReconnecting}
-        subscriptionExpired={isSubscriptionExpired} // Передаем информацию об истекшей подписке
+        subscriptionExpired={isSubscriptionExpired}
       />
       <Regimes
         currentRegime={currentRegime}
         onRegimeChange={handleRegimeChange}
-        disabled={isConnecting}
+        disabled={isConnecting || isSubscriptionExpired} // Блокируем смену режима при истекшей подписке тоже
       />
 
       {errorMessage && (

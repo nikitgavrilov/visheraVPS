@@ -1,4 +1,3 @@
-// components/parts/home/PowerButton/PowerButton.tsx
 import React, { useCallback, useMemo } from "react"
 import styles from "./PowerButton.module.scss"
 import PowerIcon from "../../../../icons/general/PowerIcon"
@@ -9,7 +8,7 @@ interface PowerButtonProps {
   onPowerToggle: () => void
   disabled?: boolean
   isReconnecting?: boolean
-  subscriptionExpired?: boolean // Новый проп
+  subscriptionExpired?: boolean
 }
 
 type ButtonState = "off" | "connecting" | "on" | "reconnecting"
@@ -20,7 +19,7 @@ const PowerButton: React.FC<PowerButtonProps> = ({
   onPowerToggle,
   disabled = false,
   isReconnecting = false,
-  subscriptionExpired = false, // По умолчанию false
+  subscriptionExpired = false,
 }) => {
   const buttonState = useMemo((): ButtonState => {
     if (isReconnecting) return "reconnecting"
@@ -30,12 +29,11 @@ const PowerButton: React.FC<PowerButtonProps> = ({
   }, [isConnected, isConnecting, isReconnecting])
 
   const handleClick = useCallback(() => {
+    // Если кнопка заблокирована или подписка истекла - клик игнорируется
     if (disabled || subscriptionExpired) {
-      // Добавляем проверку на истекшую подписку
       console.log("🔒 [PowerButton] Button is disabled or subscription expired, ignoring click")
       return
     }
-    console.log("🔄 [PowerButton] Handling power toggle")
     onPowerToggle()
   }, [disabled, subscriptionExpired, onPowerToggle])
 
@@ -48,7 +46,7 @@ const PowerButton: React.FC<PowerButtonProps> = ({
 
   const getDisabledText = () => {
     if (subscriptionExpired) {
-      return "Subscription expired" // Специальный текст для истекшей подписки
+      return "Subscription expired"
     }
     return "Please wait..."
   }
@@ -57,8 +55,8 @@ const PowerButton: React.FC<PowerButtonProps> = ({
     <div className={styles.powerButton}>
       <div
         className={`${styles.circle} ${styles[buttonState]} ${
-          disabled || subscriptionExpired ? styles.disabled : "" // Добавляем subscriptionExpired в условие
-        } ${subscriptionExpired ? styles.subscriptionExpired : ""}`} // Добавляем специальный класс
+          disabled || subscriptionExpired ? styles.disabled : ""
+        } ${subscriptionExpired ? styles.subscriptionExpired : ""}`}
         onClick={handleClick}
       >
         <div className={styles.icon}>
@@ -70,6 +68,7 @@ const PowerButton: React.FC<PowerButtonProps> = ({
         <div className={styles.connectingText}>{getButtonText()}</div>
       )}
 
+      {/* Показываем текст, только если не идет процесс подключения */}
       {(disabled || subscriptionExpired) && !isConnecting && !isReconnecting && (
         <div
           className={`${styles.disabledText} ${
