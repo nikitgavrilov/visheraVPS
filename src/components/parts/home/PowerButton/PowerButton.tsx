@@ -1,14 +1,16 @@
-import React, { useCallback, useMemo } from "react"
+// C:\Projects\current\Vishera\src\components\parts\home\PowerButton\PowerButton.tsx
+
+import React, { useMemo } from "react"
 import styles from "./PowerButton.module.scss"
 import PowerIcon from "../../../../icons/general/PowerIcon"
 
 interface PowerButtonProps {
   isConnected: boolean
   isConnecting: boolean
-  onPowerToggle: () => void
+  isReconnecting: boolean
+  subscriptionExpired: boolean
   disabled?: boolean
-  isReconnecting?: boolean
-  subscriptionExpired?: boolean
+  onPowerToggle: () => void
 }
 
 type ButtonState = "off" | "connecting" | "on" | "reconnecting"
@@ -16,10 +18,10 @@ type ButtonState = "off" | "connecting" | "on" | "reconnecting"
 const PowerButton: React.FC<PowerButtonProps> = ({
   isConnected,
   isConnecting,
-  onPowerToggle,
+  isReconnecting,
+  subscriptionExpired,
   disabled = false,
-  isReconnecting = false,
-  subscriptionExpired = false,
+  onPowerToggle,
 }) => {
   const buttonState = useMemo((): ButtonState => {
     if (isReconnecting) return "reconnecting"
@@ -28,56 +30,54 @@ const PowerButton: React.FC<PowerButtonProps> = ({
     return "off"
   }, [isConnected, isConnecting, isReconnecting])
 
-  const handleClick = useCallback(() => {
-    // Если кнопка заблокирована или подписка истекла - клик игнорируется
-    if (disabled || subscriptionExpired) {
-      console.log("🔒 [PowerButton] Button is disabled or subscription expired, ignoring click")
-      return
-    }
-    onPowerToggle()
-  }, [disabled, subscriptionExpired, onPowerToggle])
+  const isInteractionDisabled = disabled || subscriptionExpired
 
-  const getButtonText = () => {
+  const handleClick = () => {
+    if (isInteractionDisabled) return
+    onPowerToggle()
+  }
+
+  const getText = () => {
     if (isReconnecting) return "Reconnecting..."
     if (isConnecting) return "Connecting..."
-    if (isConnected) return "Disconnect"
-    return "Connect"
+    if (isInteractionDisabled && subscriptionExpired) return "Subscription expired"
+    if (isInteractionDisabled) return "Please wait..."
+    return null // Текст Connect/Disconnect не отображается в дизайне, судя по коду
   }
 
-  const getDisabledText = () => {
-    if (subscriptionExpired) {
-      return "Subscription expired"
-    }
-    return "Please wait..."
-  }
+  // Текст внутри кнопки или под ней? В оригинале под ней.
+  // Текст "Connect/Disconnect" не рендерился в оригинале, только статусы.
 
   return (
     <div className={styles.powerButton}>
       <div
-        className={`${styles.circle} ${styles[buttonState]} ${
-          disabled || subscriptionExpired ? styles.disabled : ""
-        } ${subscriptionExpired ? styles.subscriptionExpired : ""}`}
+        className={`
+          ${styles.circle} 
+          ${styles[buttonState]} 
+          ${isInteractionDisabled ? styles.disabled : ""} 
+          ${subscriptionExpired ? styles.subscriptionExpired : ""}
+        `}
         onClick={handleClick}
+        role="button"
+        tabIndex={isInteractionDisabled ? -1 : 0}
       >
         <div className={styles.icon}>
           <PowerIcon />
         </div>
       </div>
 
-      {(isConnecting || isReconnecting) && (
-        <div className={styles.connectingText}>{getButtonText()}</div>
-      )}
-
-      {/* Показываем текст, только если не идет процесс подключения */}
-      {(disabled || subscriptionExpired) && !isConnecting && !isReconnecting && (
+      {/* Отображение статусного текста */}
+      {isConnecting || isReconnecting ? (
+        <div className={styles.connectingText}>{getText()}</div>
+      ) : isInteractionDisabled ? (
         <div
           className={`${styles.disabledText} ${
             subscriptionExpired ? styles.subscriptionExpiredText : ""
           }`}
         >
-          {getDisabledText()}
+          {getText()}
         </div>
-      )}
+      ) : null}
     </div>
   )
 }

@@ -1,147 +1,96 @@
-// components/parts/home/SelectServer/SelectServer.tsx
+// C:\Projects\current\Vishera\src\components\parts\home\SelectServer\SelectServer.tsx
+
 import React from "react"
 import styles from "./SelectServer.module.scss"
 import { useTranslation } from "react-i18next"
-import { IServer } from "../../../../types/IServer"
 import Dropdown from "../../../UI/Dropdown/Dropdown"
-import { IDropdownItem, isServer } from "../../../../types/IDropdownItem" // Добавляем импорт
+import { IServer } from "../../../../types/IServer"
+import { IDropdownItem, isServer } from "../../../../types/IDropdownItem"
+import { useAppDispatch, useAppSelector } from "../../../../store/hooks"
+import { setSelectedServerId } from "../../../../store/slices/servers.slice"
 
 interface SelectServerProps {
-  selectedServer: IServer | null
-  onServerSelect: (server: IServer) => void
-  servers: IServer[]
   loading: boolean
   isEmpty: boolean
   isUnauthorized: boolean
   disabled?: boolean
 }
 
-const UNAUTHORIZED_ITEM: IServer = {
-  id: "-1",
-  title: "Unauthorized user",
-  icon: <div>🔒</div>,
-  uri: "",
-}
-
-const LOADING_ITEM: IServer = {
-  id: "-2",
-  title: "Loading...",
-  icon: <div>⏳</div>,
-  uri: "",
-}
-
-const EMPTY_ITEM: IServer = {
-  id: "-3",
-  title: "No servers available",
-  icon: <div>⚠️</div>,
-  uri: "",
-}
+// Константы для состояний
+const STATUS_ITEMS = {
+  UNAUTHORIZED: { id: "-1", title: "Unauthorized user", icon: <div>🔒</div>, uri: "" },
+  LOADING: { id: "-2", title: "Loading...", icon: <div>⏳</div>, uri: "" },
+  EMPTY: { id: "-3", title: "No servers available", icon: <div>⚠️</div>, uri: "" },
+  DEFAULT: { id: "-4", title: "Select Server", icon: <div>🌐</div>, uri: "" },
+} as const
 
 const SelectServer: React.FC<SelectServerProps> = ({
-  selectedServer,
-  onServerSelect,
-  servers,
   loading,
   isEmpty,
   isUnauthorized,
   disabled = false,
 }) => {
   const { t } = useTranslation()
+  const dispatch = useAppDispatch()
 
-  // Обновляем тип параметра на IDropdownItem
+  // Берем данные из Redux
+  const { list: servers, selectedServerId } = useAppSelector(state => state.servers)
+  const selectedServer = servers.find(s => s.id === selectedServerId) || null
+
   const handleServerSelect = (item: IDropdownItem) => {
     if (disabled) return
-
-    // Проверяем, что item является IServer
     if (isServer(item)) {
-      const selected = servers.find((server: IServer) => server.id === item.id)
-      if (selected) {
-        console.log("🎯 [SelectServer] Manual server selection:", selected.title)
-        onServerSelect(selected)
-      }
+      // Сохраняем ID в Redux
+      dispatch(setSelectedServerId(item.id as string))
     }
   }
 
-  const getDropdownProps = () => {
-    if (disabled) {
-      return {
-        title: selectedServer?.title || "Select Server",
-        icon: selectedServer?.icon || <div>🌐</div>,
-        content: [] as IServer[],
-        selectedItem: selectedServer
-          ? selectedServer
-          : { id: "-4", title: "Select Server", icon: <div>🌐</div>, uri: "" },
-        serverUri: selectedServer?.uri,
-        showPing: true,
-        disabled: true,
-        absoluteContent: true,
-      }
-    }
-
+  const getDropdownState = () => {
     if (isUnauthorized) {
-      return {
-        title: UNAUTHORIZED_ITEM.title,
-        icon: UNAUTHORIZED_ITEM.icon,
-        content: [] as IServer[],
-        selectedItem: UNAUTHORIZED_ITEM,
-        serverUri: undefined,
-        showPing: false,
-        disabled: true,
-        absoluteContent: true,
-      }
+      return { item: STATUS_ITEMS.UNAUTHORIZED, list: [], disabled: true, showPing: false }
     }
-
     if (loading) {
       return {
-        title: t("loading") || LOADING_ITEM.title,
-        icon: LOADING_ITEM.icon,
-        content: [] as IServer[],
-        selectedItem: LOADING_ITEM,
-        serverUri: undefined,
-        showPing: false,
+        item: { ...STATUS_ITEMS.LOADING, title: t("loading") },
+        list: [],
         disabled: true,
-        absoluteContent: true,
+        showPing: false,
       }
     }
-
     if (isEmpty) {
-      return {
-        title: EMPTY_ITEM.title,
-        icon: EMPTY_ITEM.icon,
-        content: [] as IServer[],
-        selectedItem: EMPTY_ITEM,
-        serverUri: undefined,
-        showPing: false,
-        disabled: true,
-        absoluteContent: true,
-      }
+      return { item: STATUS_ITEMS.EMPTY, list: [], disabled: true, showPing: false }
     }
 
-    const selectedItem = selectedServer || servers[0]
-
+    // Нормальное состояние
     return {
-      title: selectedItem.title,
-      icon: selectedItem.icon,
-      content: servers,
-      selectedItem,
-      serverUri: selectedItem.uri,
-      showPing: true,
+      item: selectedServer || STATUS_ITEMS.DEFAULT,
+      list: servers,
       disabled: disabled,
-      absoluteContent: true,
+      showPing: true,
     }
   }
 
-  const dropdownProps = getDropdownProps()
+  const { item, list, disabled: isDropdownDisabled, showPing } = getDropdownState()
+
+  // Принудительно блокируем, если передан проп disabled (например, идет подключение)
+  const finalDisabled = disabled || isDropdownDisabled
 
   return (
-    <div className={`${styles.selectServer} ${disabled ? styles.operationDisabled : ""}`}>
+    <div className={`${styles.selectServer} ${finalDisabled ? styles.operationDisabled : ""}`}>
       <h2 className={styles.title}>{t("selectServer")}</h2>
       <Dropdown
-        {...dropdownProps}
+        title={item.title}
+        icon={item.icon}
+        content={list}
         isIconLeft={true}
-        onSelect={handleServerSelect} // Теперь типы совместимы
+        selectedItem={item}
+        onSelect={handleServerSelect}
+        disabled={finalDisabled}
+        serverUri={(item as IServer).uri}
+        showPing={showPing}
+        absoluteContent={true}
       />
-      {isEmpty && !loading && (
+      {isEmpty && !loading && !isUnauthorized && (
         <div className={styles.warning}>No servers with valid configuration found</div>
       )}
     </div>

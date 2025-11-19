@@ -1,3 +1,5 @@
+// C:\Projects\current\Vishera\src\pages\ConnectionKey\ConnectionKey.tsx
+
 import React, { useState, useEffect, useCallback } from "react"
 import Navigation from "../../components/UI/Navigation/Navigation"
 import InputKey from "../../components/parts/connection-key/InputKey/InputKey"
@@ -16,38 +18,30 @@ const ConnectionKey: React.FC = () => {
   const [error, setError] = useState<string>("")
   const [validationError, setValidationError] = useState<string>("")
   const [isLoggingOut, setIsLoggingOut] = useState(false)
+
   const navigate = useNavigate()
-  const { t } = useTranslation() // Получаем функцию перевода
+  const { t } = useTranslation()
 
   const { login, logout, user, loading: authLoading } = useAuth()
   const { disconnect } = useConnection()
   const { status } = useAppStatus()
 
-  // Автоматический логин при наличии сохраненного ключа
-  useEffect(() => {
-    const autoLogin = async () => {
-      if (storedKey && storedKey.trim() && !user) {
-        try {
-          // Для авто-логина не используем переводы
-          const validation = validateConnectionKey(storedKey)
-          if (!validation.isValid) {
-            setStoredKey("")
-            setTempKey("")
-            return
-          }
-          await login(storedKey)
-        } catch (err) {
-          setStoredKey("")
-          setTempKey("")
-        }
-      }
-    }
+  // --- УДАЛЕН useEffect с autoLogin ---
+  // Логика авто-логина перенесена в useAuth.ts для глобального действия
 
-    autoLogin()
-  }, [storedKey, user, login, setStoredKey])
+  // Если мы зашли на эту страницу и уже авторизованы (сработал глобальный useAuth) - редиректим на Home
+  useEffect(() => {
+    if (user && !authLoading && storedKey) {
+      // Можно добавить проверку "Если мы не хотим явно разлогиниться"
+      // Но обычно, если юзер авторизован, ему нечего делать на странице ввода ключа,
+      // кроме случая, когда он хочет сменить ключ.
+      // Оставим пока без авто-редиректа, чтобы пользователь мог нажать Logout,
+      // или раскомментируйте строку ниже, если нужен авто-вход:
+      // navigate("/")
+    }
+  }, [user, authLoading, storedKey, navigate])
 
   const handleDone = useCallback(async () => {
-    // Валидация ключа с использованием функции перевода
     const validation = validateConnectionKey(tempKey, t)
     if (!validation.isValid) {
       setValidationError(validation.error)
@@ -70,7 +64,6 @@ const ConnectionKey: React.FC = () => {
     try {
       setIsLoggingOut(true)
 
-      // Если есть активное подключение, сначала отключаемся
       if (status?.connected) {
         console.log("🔌 Disconnecting before logout...")
         await disconnect()
@@ -81,7 +74,6 @@ const ConnectionKey: React.FC = () => {
       setTempKey("")
       setError("")
       setValidationError("")
-      console.log("✅ Logout completed successfully")
     } catch (err) {
       console.error("❌ Logout failed:", err)
       setError(err instanceof Error ? err.message : "Logout failed")
@@ -92,15 +84,12 @@ const ConnectionKey: React.FC = () => {
 
   const handleChange = useCallback(
     (item: string) => {
-      // Ограничиваем ввод 16 символами
       const newValue = item.slice(0, 16)
       setTempKey(newValue)
 
-      // Очищаем ошибки при изменении
       if (error) setError("")
       if (validationError) setValidationError("")
 
-      // Валидация в реальном времени (опционально)
       if (newValue.length === 16) {
         const validation = validateConnectionKey(newValue, t)
         if (!validation.isValid) {
@@ -111,10 +100,7 @@ const ConnectionKey: React.FC = () => {
     [error, validationError, t]
   )
 
-  // Определяем, нужно ли показывать кнопку logout
   const shouldShowLogout = user && storedKey && storedKey.trim()
-
-  // Объединяем ошибки: сначала показываем ошибки валидации, потом ошибки аутентификации
   const displayError = validationError || error
 
   return (
@@ -132,7 +118,6 @@ const ConnectionKey: React.FC = () => {
         maxLength={16}
       />
 
-      {/* Кнопка выхода - показываем только когда пользователь аутентифицирован И есть сохраненный ключ */}
       {shouldShowLogout && (
         <div className={styles.logoutSection}>
           <button

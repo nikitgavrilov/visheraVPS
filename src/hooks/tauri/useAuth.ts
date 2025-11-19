@@ -1,87 +1,100 @@
-import { useState, useEffect, useCallback } from "react"
-import {
-  authenticateUser,
-  getUserSession,
-  validateSession,
-  logoutUser,
-  UserSession,
-} from "./../../config/tauri.commands.config"
+// C:\Projects\current\Vishera\src\hooks\tauri\useAuth.ts
+
+import { useCallback, useEffect, useRef } from "react"
+import { authenticateUser, getUserSession, logoutUser } from "./../../config/tauri.commands.config"
+import { useAppDispatch, useAppSelector } from "../../store/hooks"
+import { authStart, authSuccess, authFailure, logoutSuccess } from "../../store/slices/auth.slice"
 
 export const useAuth = () => {
-  const [user, setUser] = useState<UserSession | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [authError, setAuthError] = useState<string | null>(null)
+  const dispatch = useAppDispatch()
+  const { user, isAuthenticated, loading, error, initialized } = useAppSelector(state => state.auth)
 
-  // Загрузка сессии при монтировании
-  useEffect(() => {
-    loadUserSession()
-  }, [])
+  const initCalled = useRef(false)
 
-  const loadUserSession = useCallback(async () => {
+  const initSession = useCallback(async () => {
+    if (!initialized) {
+      dispatch(authStart())
+    }
+
     try {
-      setLoading(true)
+      const storedKeyJson = localStorage.getItem("connectionKey")
+
+      if (storedKeyJson) {
+        const storedKey = JSON.parse(storedKeyJson)
+        if (storedKey && typeof storedKey === "string" && storedKey.trim()) {
+          const session = await authenticateUser(storedKey)
+          dispatch(authSuccess(session))
+          return
+        }
+      }
+
       const session = await getUserSession()
-      setUser(session)
+      if (session) {
+        dispatch(authSuccess(session))
+      } else {
+        dispatch(authFailure("No active session"))
+      }
     } catch (err) {
-      console.error("Failed to load user session:", err)
-    } finally {
-      setLoading(false)
+      const msg = err instanceof Error ? err.message : "Session restoration failed"
+      dispatch(authFailure(msg))
     }
-  }, [])
+  }, [dispatch, initialized])
 
-  const login = useCallback(async (userKey: string) => {
-    try {
-      setLoading(true)
-      setAuthError(null)
-      const session = await authenticateUser(userKey)
-      setUser(session)
-      return session
-    } catch (err) {
-      const error = err instanceof Error ? err.message : "Authentication failed"
-      setAuthError(error)
-      throw err
-    } finally {
-      setLoading(false)
+  useEffect(() => {
+    if (!initCalled.current) {
+      initCalled.current = true
+      initSession()
     }
-  }, [])
+  }, [initSession])
+
+  const login = useCallback(
+    async (userKey: string) => {
+      try {
+        dispatch(authStart())
+        const session = await authenticateUser(userKey)
+        dispatch(authSuccess(session))
+        return session
+      } catch (err) {
+        const error = err instanceof Error ? err.message : "Authentication failed"
+        dispatch(authFailure(error))
+        throw err
+      }
+    },
+    [dispatch]
+  )
 
   const logout = useCallback(async () => {
     try {
-      console.log("🚪 [useAuth] Starting logout process")
       await logoutUser()
-      setUser(null)
-      console.log("✅ [useAuth] Logout completed successfully")
+      dispatch(logoutSuccess())
     } catch (err) {
-      const error = err instanceof Error ? err.message : "Logout failed"
-      setAuthError(error)
-      console.error("❌ [useAuth] Logout failed:", err)
-      throw err
+      console.error("Logout failed:", err)
+      dispatch(logoutSuccess())
     }
-  }, [])
+  }, [dispatch])
 
   const validate = useCallback(async () => {
     try {
-      const session = await validateSession()
-      setUser(session)
+      const session = await getUserSession()
+      if (session) {
+        dispatch(authSuccess(session))
+      }
       return session
     } catch (err) {
-      setUser(null)
+      dispatch(logoutSuccess())
       throw err
     }
-  }, [])
-
-  const clearError = useCallback(() => {
-    setAuthError(null)
-  }, [])
+  }, [dispatch])
 
   return {
     user,
     loading,
-    error: authError,
-    isAuthenticated: !!user,
+    error,
+    isAuthenticated,
+    initialized, // <--- ДОБАВЛЕНО
     login,
     logout,
     validate,
-    clearError,
+    clearError: () => {},
   }
 }

@@ -54,6 +54,10 @@ i18n.use(initReactI18next).init({
           invalidChars: "The key must contain only digits and Latin letters (a-z, A-Z, 0-9)",
         },
         // validate key
+        // lock screen key
+        enterKey: "Please enter your key:",
+        skip: "skip this...",
+        // lock screen key
       },
     },
     ru: {
@@ -95,6 +99,10 @@ i18n.use(initReactI18next).init({
           invalidChars: "Ключ должен содержать только цифры и латинские буквы (a-z, A-Z, 0-9)",
         },
         // validate key
+        // lock screen key
+        enterKey: "Введите ваш ключ:",
+        skip: "Пропустить...",
+        // lock screen key
       },
     },
   },

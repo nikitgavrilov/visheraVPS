@@ -1,5 +1,6 @@
-// Regimes.tsx
-import React, { useState, useRef, useEffect, useCallback } from "react"
+// C:\Projects\current\Vishera\src\components\parts\home\Regimes\Regimes.tsx
+
+import React, { useRef, useEffect, useState, useCallback } from "react"
 import styles from "./Regimes.module.scss"
 import { useTranslation } from "react-i18next"
 import { useAuth } from "../../../../hooks/tauri/useAuth"
@@ -8,44 +9,41 @@ import { Regime } from "../../../../types/IRegime"
 interface RegimesProps {
   currentRegime: Regime
   onRegimeChange: (regime: Regime) => void
-  disabled?: boolean // Добавляем пропс disabled
+  disabled?: boolean
 }
 
 const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange, disabled = false }) => {
   const { isAuthenticated } = useAuth()
   const { t } = useTranslation()
 
-  const bodyRef = useRef<HTMLDivElement>(null)
-  const customRuRef = useRef<HTMLParagraphElement>(null)
-  const globalRef = useRef<HTMLParagraphElement>(null)
-  const [backgroundPosition, setBackgroundPosition] = useState({ left: 0, width: 0, height: 0 })
+  const refs = {
+    body: useRef<HTMLDivElement>(null),
+    customRu: useRef<HTMLParagraphElement>(null),
+    global: useRef<HTMLParagraphElement>(null),
+  }
 
-  const handleRegimeChange = useCallback(
-    (regime: Regime) => {
-      if (!isAuthenticated || disabled) return // Добавляем проверку на disabled
-      onRegimeChange(regime)
-    },
-    [isAuthenticated, onRegimeChange, disabled] // Добавляем disabled в зависимости
-  )
+  const [bgStyle, setBgStyle] = useState({ left: 0, width: 0, height: 0 })
+
+  const handleRegimeChange = (regime: Regime) => {
+    if (!isAuthenticated || disabled) return
+    onRegimeChange(regime)
+  }
 
   const updateBackgroundPosition = useCallback(() => {
-    if (!isAuthenticated || !bodyRef.current) return
+    if (!isAuthenticated || !refs.body.current) return
 
-    const bodyRect = bodyRef.current.getBoundingClientRect()
-    let targetElement: HTMLElement | null = null
+    const targetRef = currentRegime === "custom ru" ? refs.customRu : refs.global
+    const targetEl = targetRef.current
+    const bodyEl = refs.body.current
 
-    if (currentRegime === "custom ru" && customRuRef.current) {
-      targetElement = customRuRef.current
-    } else if (currentRegime === "global" && globalRef.current) {
-      targetElement = globalRef.current
-    }
+    if (targetEl && bodyEl) {
+      const bodyRect = bodyEl.getBoundingClientRect()
+      const targetRect = targetEl.getBoundingClientRect()
 
-    if (targetElement) {
-      const rect = targetElement.getBoundingClientRect()
-      setBackgroundPosition({
-        left: rect.left - bodyRect.left,
-        width: rect.width,
-        height: rect.height,
+      setBgStyle({
+        left: targetRect.left - bodyRect.left,
+        width: targetRect.width,
+        height: targetRect.height,
       })
     }
   }, [currentRegime, isAuthenticated])
@@ -53,50 +51,50 @@ const Regimes: React.FC<RegimesProps> = ({ currentRegime, onRegimeChange, disabl
   useEffect(() => {
     if (!isAuthenticated) return
 
-    updateBackgroundPosition()
-    const timer = setTimeout(updateBackgroundPosition, 100)
+    // Небольшая задержка для гарантии рендеринга шрифтов/стилей
+    const timer = setTimeout(updateBackgroundPosition, 50)
     window.addEventListener("resize", updateBackgroundPosition)
 
     return () => {
       clearTimeout(timer)
       window.removeEventListener("resize", updateBackgroundPosition)
     }
-  }, [currentRegime, isAuthenticated, updateBackgroundPosition])
+  }, [updateBackgroundPosition, isAuthenticated])
+
+  const containerClasses = `
+    ${styles.regimes} 
+    ${!isAuthenticated ? styles.disabled : ""} 
+    ${disabled ? styles.operationDisabled : ""}
+  `
 
   return (
-    <div
-      className={`${styles.regimes} ${!isAuthenticated ? styles.disabled : ""} ${
-        disabled ? styles.operationDisabled : ""
-      }`}
-    >
+    <div className={containerClasses}>
       <div
         className={styles.body}
-        ref={bodyRef}
+        ref={refs.body}
       >
         {isAuthenticated && !disabled && (
           <div
             className={styles.background}
             style={{
-              left: `${backgroundPosition.left}px`,
-              width: `${backgroundPosition.width}px`,
-              height: `${backgroundPosition.height}px`,
+              left: `${bgStyle.left}px`,
+              width: `${bgStyle.width}px`,
+              height: `${bgStyle.height}px`,
             }}
           />
         )}
 
         <p
-          ref={customRuRef}
+          ref={refs.customRu}
           onClick={() => handleRegimeChange("custom ru")}
           className={`${styles.customRu} ${currentRegime === "custom ru" ? styles.active : ""}`}
         >
           {t("regimeCustom")}
         </p>
         <p
-          ref={globalRef}
+          ref={refs.global}
           onClick={() => handleRegimeChange("global")}
-          className={`${styles.global} ${currentRegime === "global" ? styles.active : ""} ${
-            disabled ? styles.disabled : ""
-          }`}
+          className={`${styles.global} ${currentRegime === "global" ? styles.active : ""}`}
         >
           {t("regimeGlobal")}
         </p>

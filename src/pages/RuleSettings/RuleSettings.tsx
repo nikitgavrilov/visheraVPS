@@ -1,5 +1,8 @@
-// pages/RuleSettings.tsx
+// C:\Projects\current\Vishera\src\pages\RuleSettings\RuleSettings.tsx
+
 import React, { useState, useEffect, useCallback } from "react"
+import { useNavigate } from "react-router-dom"
+import { useTranslation } from "react-i18next"
 import Navigation from "../../components/UI/Navigation/Navigation"
 import CustomRule from "../../components/parts/rule-settings/CustomRule/CustomRule"
 import {
@@ -9,21 +12,31 @@ import {
 } from "../../config/rule.settings.config"
 import { IRule } from "../../types/IRule"
 import { IToggleItem } from "../../types/IToggleItem"
-import { useNavigate } from "react-router-dom"
-import { useTranslation } from "react-i18next"
 import { migrateCommaToNewLine } from "../../utils/formatHelpers"
 import { useAppDispatch } from "../../store/hooks"
 import { setCustomRuleUpdated } from "../../store/slices/customRule.slice"
+import { useSubscriptionInfo } from "../../hooks/tauri/useSubscriptionInfo"
 
 const RuleSettings: React.FC = () => {
   const [tempData, setTempData] = useState<IRule>(DEFAULT_RULE_DATA)
   const [tempProcesses, setTempProcesses] = useState<IToggleItem[]>([])
   const [tempIsRuleConfigurationActive, setTempIsRuleConfigurationActive] = useState(false)
+
   const navigate = useNavigate()
   const { t } = useTranslation()
   const dispatch = useAppDispatch()
 
-  // Загрузка данных из localStorage
+  // Добавляем проверку подписки
+  const { isExpired, loading: subLoading } = useSubscriptionInfo()
+
+  // Если подписка истекла, выкидываем обратно или на Home
+  useEffect(() => {
+    if (!subLoading && isExpired) {
+      navigate("/")
+    }
+  }, [isExpired, subLoading, navigate])
+
+  // Загрузка данных
   useEffect(() => {
     const loadSavedData = () => {
       try {
@@ -80,22 +93,6 @@ const RuleSettings: React.FC = () => {
       const processesToSave = tempProcesses.map(({ id, isEnabled }) => ({ id, isEnabled }))
       localStorage.setItem(CUSTOM_RULE_STORAGE_KEYS.PROCESSES, JSON.stringify(processesToSave))
 
-      const activeProcesses = tempProcesses.filter(process => process.isEnabled)
-      const allData = {
-        ruleConfiguration: {
-          isActive: tempIsRuleConfigurationActive,
-          activeProcesses: activeProcesses.map(p => ({
-            id: p.id,
-            title: p.title,
-            ruleName: p.ruleName,
-          })),
-        },
-        ruleData: tempData,
-        timestamp: new Date().toISOString(),
-      }
-
-      console.log("Collected Rule Settings Data:", allData)
-
       // Устанавливаем флаг для реконнекта
       dispatch(setCustomRuleUpdated(Date.now()))
 
@@ -104,6 +101,9 @@ const RuleSettings: React.FC = () => {
       console.error("Error saving rule settings data:", error)
     }
   }, [tempData, tempProcesses, tempIsRuleConfigurationActive, navigate, dispatch])
+
+  // Если идет проверка подписки, можно показать спиннер или null
+  if (subLoading) return null
 
   return (
     <main>

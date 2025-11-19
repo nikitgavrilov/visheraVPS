@@ -1,110 +1,58 @@
-import { useCallback, useMemo, useEffect, useRef, useReducer } from "react"
-import { IServer } from "../../types/IServer"
-import { Regime } from "../../types/IRegime"
-import { ConnectionMode } from "../../config/tauri.commands.config"
-import { useConnection } from "../../hooks/tauri/useConnection"
-import { useAppStatus } from "../../hooks/tauri/useAppStatus"
-import { useCustomRule } from "../../hooks/tauri/useCustomRule"
-import { useServers } from "../useServers"
-import { useAuth } from "../../hooks/tauri/useAuth"
-import { useAppSelector, useAppDispatch } from "../../store/hooks"
+// C:\Projects\current\Vishera\src\hooks\tauri\useHomeConnection.ts
+
+import { useCallback, useEffect, useRef, useMemo } from "react"
+import {
+  connect,
+  disconnect,
+  ConnectionMode,
+  VisheraStatus,
+} from "../../config/tauri.commands.config"
+import { useAppDispatch, useAppSelector } from "../../store/hooks"
+import {
+  setConnectionStatus,
+  setIsConnecting,
+  setIsReconnecting,
+  setConnectionError,
+  setValidationError,
+  clearErrors,
+} from "../../store/slices/connection.slice"
 import { clearReconnectFlag } from "../../store/slices/customRule.slice"
+import { useCustomRule } from "./useCustomRule"
+import { useAppStatus } from "./useAppStatus"
+import { useAuth } from "./useAuth"
 
-interface HomeConnectionState {
-  selectedServer: IServer | null
-  validationError: string | null
-  isReconnecting: boolean
-  isPowerButtonDisabled: boolean
-  connectionAttempts: number
-  lastConnectionError: string | null
-  reconnectAttempts: number
-}
+export const useHomeConnection = () => {
+  const dispatch = useAppDispatch()
 
-type HomeConnectionAction =
-  | { type: "SET_SERVER"; payload: IServer | null }
-  | { type: "SET_VALIDATION_ERROR"; payload: string | null }
-  | { type: "SET_RECONNECTING"; payload: boolean }
-  | { type: "SET_POWER_BUTTON_DISABLED"; payload: boolean }
-  | { type: "INCREMENT_ATTEMPTS" }
-  | { type: "RESET_ATTEMPTS" }
-  | { type: "SET_LAST_ERROR"; payload: string | null }
-  | { type: "INCREMENT_RECONNECT_ATTEMPTS" }
-  | { type: "RESET_RECONNECT_ATTEMPTS" }
-  | { type: "RESET_STATE" }
-
-const initialState: HomeConnectionState = {
-  selectedServer: null,
-  validationError: null,
-  isReconnecting: false,
-  isPowerButtonDisabled: false,
-  connectionAttempts: 0,
-  lastConnectionError: null,
-  reconnectAttempts: 0,
-}
-
-const homeConnectionReducer = (
-  state: HomeConnectionState,
-  action: HomeConnectionAction
-): HomeConnectionState => {
-  switch (action.type) {
-    case "SET_SERVER":
-      return { ...state, selectedServer: action.payload }
-    case "SET_VALIDATION_ERROR":
-      return { ...state, validationError: action.payload }
-    case "SET_RECONNECTING":
-      return { ...state, isReconnecting: action.payload }
-    case "SET_POWER_BUTTON_DISABLED":
-      return { ...state, isPowerButtonDisabled: action.payload }
-    case "INCREMENT_ATTEMPTS":
-      return { ...state, connectionAttempts: state.connectionAttempts + 1 }
-    case "RESET_ATTEMPTS":
-      return { ...state, connectionAttempts: 0 }
-    case "SET_LAST_ERROR":
-      return { ...state, lastConnectionError: action.payload }
-    case "INCREMENT_RECONNECT_ATTEMPTS":
-      return { ...state, reconnectAttempts: state.reconnectAttempts + 1 }
-    case "RESET_RECONNECT_ATTEMPTS":
-      return { ...state, reconnectAttempts: 0 }
-    case "RESET_STATE":
-      return initialState
-    default:
-      return state
-  }
-}
-
-const SELECTED_SERVER_STORAGE_KEY = "selected-server-id"
-
-export const useHomeConnection = (currentRegime: Regime) => {
-  const [state, dispatch] = useReducer(homeConnectionReducer, initialState)
+  // --- SELECTIONS ---
   const {
-    selectedServer,
-    validationError,
+    currentRegime,
+    status,
+    isConnecting,
     isReconnecting,
-    isPowerButtonDisabled,
-    connectionAttempts,
-    lastConnectionError,
-    reconnectAttempts,
-  } = state
+    error: connectionError,
+    validationError,
+  } = useAppSelector(state => state.connection)
 
-  const { connect, disconnect, connecting, disconnecting, connectionError } = useConnection()
-  const { status, loading: statusLoading, refetch: refetchStatus } = useAppStatus()
-  const {
-    generateCustomRuleConfig,
-    isCustomModeActive,
-    generating: generatingCustomRule,
-  } = useCustomRule()
-  const { servers, loading: serversLoading } = useServers()
-  const { isAuthenticated } = useAuth()
-
+  const { list: servers, selectedServerId } = useAppSelector(state => state.servers)
   const customRuleState = useAppSelector(state => state.customRule)
-  const dispatchRedux = useAppDispatch()
 
-  const prevServerRef = useRef<IServer | null>(null)
-  const prevRegimeRef = useRef<Regime>(currentRegime)
+  const selectedServer = useMemo(
+    () => servers.find(s => s.id.toString() === selectedServerId) || null,
+    [servers, selectedServerId]
+  )
+
+  const { isAuthenticated } = useAuth()
+  const { refetch: refetchStatus } = useAppStatus()
+  const { generateCustomRuleConfig, isCustomModeActive, generating } = useCustomRule()
+
+  // --- REFS ---
+  const prevServerIdRef = useRef<string | null>(selectedServerId)
+  const prevRegimeRef = useRef<ConnectionMode | string>(currentRegime)
   const isMountedRef = useRef(false)
-  const reconnectInProgressRef = useRef(false)
-  const abortControllerRef = useRef<AbortController | null>(null)
-  const customRuleReconnectTimeoutRef = useRef<number | null>(null)
+
+  // Глобальная блокировка операции внутри хука
+  const operationLockRef = useRef(false)
 
   const actualMode = useMemo((): ConnectionMode => {
     if (currentRegime === "custom ru" && isCustomModeActive()) {
@@ -113,423 +61,253 @@ export const useHomeConnection = (currentRegime: Regime) => {
     return currentRegime as ConnectionMode
   }, [currentRegime, isCustomModeActive])
 
-  const loadSelectedServer = useCallback((): IServer | null => {
-    try {
-      const savedServerId = localStorage.getItem(SELECTED_SERVER_STORAGE_KEY)
-      if (savedServerId && servers.length > 0) {
-        const savedServer = servers.find(server => server.id === savedServerId)
-        return savedServer || null
-      }
-    } catch (error) {
-      console.error("Error loading selected server from storage:", error)
-    }
-    return null
-  }, [servers])
-
-  const saveSelectedServer = useCallback((server: IServer | null) => {
-    try {
-      if (server) {
-        localStorage.setItem(SELECTED_SERVER_STORAGE_KEY, server.id.toString())
-      } else {
-        localStorage.removeItem(SELECTED_SERVER_STORAGE_KEY)
-      }
-    } catch (error) {
-      console.error("Error saving selected server to storage:", error)
-    }
-  }, [])
-
+  // --- VALIDATION ---
   const validateConnectionParams = useCallback((): boolean => {
     if (!selectedServer) {
-      dispatch({ type: "SET_VALIDATION_ERROR", payload: "No server selected" })
+      dispatch(setValidationError("No server selected"))
       return false
     }
-
-    if (!selectedServer.uri) {
-      dispatch({ type: "SET_VALIDATION_ERROR", payload: "Selected server has no URI" })
+    if (!selectedServer.uri?.startsWith("vless://")) {
+      dispatch(setValidationError("Invalid server URI format"))
       return false
     }
-
-    if (!selectedServer.uri.startsWith("vless://")) {
-      dispatch({
-        type: "SET_VALIDATION_ERROR",
-        payload: "Invalid server URI format. Must start with 'vless://'",
-      })
-      return false
-    }
-
-    if (!currentRegime) {
-      dispatch({ type: "SET_VALIDATION_ERROR", payload: "No regime selected" })
-      return false
-    }
-
     if (actualMode === "custom" && !isCustomModeActive()) {
-      dispatch({ type: "SET_VALIDATION_ERROR", payload: "Custom rule configuration is not active" })
+      dispatch(setValidationError("Custom rule configuration is not active"))
       return false
     }
-
-    dispatch({ type: "SET_VALIDATION_ERROR", payload: null })
+    dispatch(setValidationError(null))
     return true
-  }, [selectedServer, currentRegime, actualMode, isCustomModeActive])
+  }, [selectedServer, actualMode, isCustomModeActive, dispatch])
 
-  const withButtonLock = useCallback(
-    async <T>(operation: () => Promise<T>): Promise<T> => {
-      if (isPowerButtonDisabled) {
-        console.log("🔒 [useHomeConnection] Button is already locked, ignoring request")
-        throw new Error("Operation already in progress")
-      }
-
-      try {
-        dispatch({ type: "SET_POWER_BUTTON_DISABLED", payload: true })
-        return await operation()
-      } finally {
-        dispatch({ type: "SET_POWER_BUTTON_DISABLED", payload: false })
-      }
-    },
-    [isPowerButtonDisabled]
-  )
-
+  // --- CONNECT HELPER ---
   const connectWithRetry = useCallback(
     async (uri: string, mode: ConnectionMode, maxRetries = 3) => {
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          console.log(`🔄 [useHomeConnection] Connection attempt ${attempt}/${maxRetries}`)
+          console.log(`🔄 Connection attempt ${attempt}/${maxRetries}`)
+          // Ждем чуть-чуть перед каждым подключением, чтобы система "отдышалась"
+          if (attempt > 1) await new Promise(r => setTimeout(r, 2000))
+
           const result = await connect(uri, mode)
-          dispatch({ type: "RESET_ATTEMPTS" })
-          dispatch({ type: "SET_LAST_ERROR", payload: null })
+          console.log("✅ Connection success:", result)
+
+          dispatch(setConnectionStatus(result))
+          dispatch(clearErrors())
           return result
         } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : "Connection failed"
-          dispatch({ type: "INCREMENT_ATTEMPTS" })
-          dispatch({ type: "SET_LAST_ERROR", payload: errorMessage })
+          const msg = error instanceof Error ? error.message : String(error)
+          console.warn(`⚠️ Attempt ${attempt} failed:`, msg)
 
-          if (attempt === maxRetries) {
-            console.error(`❌ [useHomeConnection] All connection attempts failed`)
-            throw error
-          }
-
-          const delay = Math.min(1000 * Math.pow(2, attempt - 1), 10000)
-          await new Promise(resolve => setTimeout(resolve, delay))
+          if (attempt === maxRetries) throw msg
         }
       }
     },
-    [connect]
+    [dispatch]
   )
 
+  // --- CORE LOGIC: FORCE RECONNECT ---
   const performForceReconnect = useCallback(
-    async (server: IServer, mode: ConnectionMode) => {
-      console.log("🔄 [useHomeConnection] Performing force reconnect...", {
-        server: server?.title,
-        mode,
-      })
+    async (reason: string) => {
+      // 1. Проверка блокировок
+      if (operationLockRef.current) {
+        console.warn(`🚫 Reconnect (${reason}) ignored: Locked`)
+        return
+      }
 
-      abortControllerRef.current = new AbortController()
-      const signal = abortControllerRef.current.signal
+      // 2. Валидация
+      if (!selectedServer || !validateConnectionParams()) {
+        console.warn(`🚫 Reconnect (${reason}) aborted: Validation failed`)
+        return
+      }
 
       try {
-        console.log("🔌 [useHomeConnection] Disconnecting current connection...")
-        await disconnect()
+        operationLockRef.current = true
+        console.log(`🚀 Starting Force Reconnect. Reason: ${reason}`)
+        dispatch(setIsReconnecting(true))
 
-        if (signal.aborted) return
-        await new Promise(resolve => setTimeout(resolve, 2000)) // Увеличенная задержка
-        if (signal.aborted) return
+        // 3. Отключение (если подключены)
+        if (status?.connected) {
+          console.log("🔌 Disconnecting...")
+          try {
+            await disconnect()
+          } catch (e) {
+            console.warn("⚠️ Disconnect warning:", e)
+          }
 
-        await refetchStatus()
+          // ВАЖНО: Большая пауза для освобождения DNS и портов
+          console.log("⏳ Waiting for network release (3s)...")
+          await new Promise(r => setTimeout(r, 3000))
+        }
 
-        if (mode === "custom") {
+        // 4. Генерация конфига
+        if (actualMode === "custom") {
+          console.log("⚙️ Generating custom rules...")
           await generateCustomRuleConfig()
+          console.log("⏳ Waiting for filesystem (1s)...")
+          await new Promise(r => setTimeout(r, 1000))
         }
 
-        if (signal.aborted) return
-        await new Promise(resolve => setTimeout(resolve, 1000))
-        if (signal.aborted) return
+        // 5. Подключение
+        console.log("🔗 Connecting...")
+        await connectWithRetry(selectedServer.uri, actualMode)
 
-        console.log("🔗 [useHomeConnection] Connecting to new server...")
-        await connectWithRetry(server.uri, mode)
+        // 6. Финал
         await refetchStatus()
-
-        console.log("✅ [useHomeConnection] Force reconnect completed successfully")
-      } catch (error) {
-        if (!signal.aborted) {
-          console.error("❌ [useHomeConnection] Force reconnect failed:", error)
-          await refetchStatus()
-          throw error
-        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        console.error("❌ Reconnect failed:", msg)
+        dispatch(setConnectionError(msg))
+        dispatch(setConnectionStatus({ connected: false, running: true } as VisheraStatus))
+      } finally {
+        operationLockRef.current = false
+        dispatch(setIsReconnecting(false))
       }
     },
-    [disconnect, connectWithRetry, generateCustomRuleConfig, refetchStatus]
+    [
+      selectedServer,
+      actualMode,
+      validateConnectionParams,
+      dispatch,
+      status?.connected,
+      generateCustomRuleConfig,
+      connectWithRetry,
+      refetchStatus,
+    ]
   )
 
-  const performConnection = useCallback(
-    async (server: IServer, mode: ConnectionMode) => {
-      console.log("🔄 [useHomeConnection] Performing connection...", {
-        server: server?.title,
-        mode,
-      })
+  // --- UNIFIED EFFECT: WATCH EVERYTHING ---
+  useEffect(() => {
+    // Флаг монтирования нужен, чтобы отсечь первый рендер
+    // НО: если мы вернулись со страницы настроек с флагом needsReconnect, мы ДОЛЖНЫ сработать
+    const isMount = !isMountedRef.current
 
-      abortControllerRef.current = new AbortController()
-      const signal = abortControllerRef.current.signal
+    // Проверка изменений
+    const serverChanged = selectedServerId !== prevServerIdRef.current
+    const regimeChanged = currentRegime !== prevRegimeRef.current
+    const rulesChanged = customRuleState.needsReconnect
 
-      if (mode === "custom") {
-        await generateCustomRuleConfig()
-      }
+    // Обновляем рефы сразу
+    if (isMount) {
+      isMountedRef.current = true
+      prevServerIdRef.current = selectedServerId
+      prevRegimeRef.current = currentRegime
+    }
 
-      if (signal.aborted) return
-      await new Promise(resolve => setTimeout(resolve, 500))
-      if (signal.aborted) return
-
-      await connectWithRetry(server.uri, mode)
-      if (signal.aborted) return
-
-      await refetchStatus()
-      console.log("✅ [useHomeConnection] Connection completed successfully")
-    },
-    [generateCustomRuleConfig, connectWithRetry, refetchStatus]
-  )
-
-  const performReconnect = useCallback(async () => {
-    if (reconnectInProgressRef.current) return
-
-    if (reconnectAttempts >= 2) {
-      console.warn("🚫 [useHomeConnection] Max reconnect attempts reached")
-      dispatch({ type: "SET_LAST_ERROR", payload: "Maximum reconnect attempts reached" })
+    // Глобальные условия: не заняты, не в процессе
+    if (isConnecting || isReconnecting || operationLockRef.current) {
       return
     }
 
-    return withButtonLock(async () => {
-      if (!selectedServer || !validateConnectionParams()) return
+    // --- ЛОГИКА ПРИНЯТИЯ РЕШЕНИЙ ---
 
-      try {
-        reconnectInProgressRef.current = true
-        dispatch({ type: "SET_RECONNECTING", payload: true })
-        dispatch({ type: "INCREMENT_RECONNECT_ATTEMPTS" })
-
-        await performForceReconnect(selectedServer, actualMode)
-      } catch (error) {
-        console.error("❌ [useHomeConnection] Auto-reconnect failed:", error)
-        await refetchStatus()
-        throw error
-      } finally {
-        dispatch({ type: "SET_RECONNECTING", payload: false })
-        reconnectInProgressRef.current = false
+    // Сценарий 1: Обновление правил (Высший приоритет)
+    // Сработает даже при монтировании (возврат на Home)
+    if (rulesChanged) {
+      // Если мы подключены ИЛИ только что вернулись на страницу
+      if (status?.connected) {
+        dispatch(clearReconnectFlag()) // Сбрасываем флаг СРАЗУ
+        performForceReconnect("Custom Rules Update")
+        return
+      } else {
+        // Если не подключены, просто сбрасываем флаг
+        dispatch(clearReconnectFlag())
+        // И обновляем рефы изменений, чтобы не сработал Scenario 2
+        prevServerIdRef.current = selectedServerId
+        prevRegimeRef.current = currentRegime
+        return
       }
-    })
+    }
+
+    // Сценарий 2: Смена настроек на лету (Только если подключены и не первый рендер)
+    if (!isMount && status?.connected) {
+      if (serverChanged || regimeChanged) {
+        performForceReconnect("Settings Changed")
+      }
+    }
+
+    // Обновляем рефы на случай, если реконнект не был вызван
+    prevServerIdRef.current = selectedServerId
+    prevRegimeRef.current = currentRegime
   }, [
-    selectedServer,
-    validateConnectionParams,
-    actualMode,
-    performForceReconnect,
-    refetchStatus,
-    withButtonLock,
-    reconnectAttempts,
-  ])
-
-  const cancelOperations = useCallback(() => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort()
-      abortControllerRef.current = null
-    }
-    if (customRuleReconnectTimeoutRef.current) {
-      clearTimeout(customRuleReconnectTimeoutRef.current)
-      customRuleReconnectTimeoutRef.current = null
-    }
-  }, [])
-
-  const setSelectedServer = useCallback(
-    (server: IServer | null) => {
-      dispatch({ type: "SET_SERVER", payload: server })
-      saveSelectedServer(server)
-      if (server && validationError) {
-        dispatch({ type: "SET_VALIDATION_ERROR", payload: null })
-      }
-    },
-    [validationError, saveSelectedServer]
-  )
-
-  // Custom Rule Reconnect Logic
-  useEffect(() => {
-    if (customRuleState.needsReconnect && status?.connected && selectedServer && !isReconnecting) {
-      console.log("🔄 [useHomeConnection] Custom rule changed, triggering reconnect")
-      customRuleReconnectTimeoutRef.current = window.setTimeout(async () => {
-        try {
-          dispatch({ type: "SET_RECONNECTING", payload: true })
-          await performForceReconnect(selectedServer, actualMode)
-          dispatchRedux(clearReconnectFlag())
-          dispatch({ type: "RESET_RECONNECT_ATTEMPTS" })
-        } catch (error) {
-          dispatchRedux(clearReconnectFlag())
-        } finally {
-          dispatch({ type: "SET_RECONNECTING", payload: false })
-        }
-      }, 1000)
-
-      return () => {
-        if (customRuleReconnectTimeoutRef.current) {
-          clearTimeout(customRuleReconnectTimeoutRef.current)
-          customRuleReconnectTimeoutRef.current = null
-        }
-      }
-    }
-  }, [
+    // Зависимости
+    selectedServerId,
+    currentRegime,
     customRuleState.needsReconnect,
     status?.connected,
-    selectedServer,
-    actualMode,
-    dispatchRedux,
+    isConnecting,
+    isReconnecting,
+    dispatch,
     performForceReconnect,
-    isReconnecting,
   ])
 
-  useEffect(() => {
-    if (isAuthenticated && servers.length > 0 && !selectedServer) {
-      const savedServer = loadSelectedServer()
-      const serverToSet = savedServer || servers[0]
-      setSelectedServer(serverToSet)
-      // Инициализируем ref сразу, чтобы избежать ложного реконнекта при моунте
-      prevServerRef.current = serverToSet
-    }
-  }, [servers, isAuthenticated, selectedServer, setSelectedServer, loadSelectedServer])
-
-  // FIX: Auto-Reconnect Logic
-  useEffect(() => {
-    let mounted = true
-
-    const handleAutoReconnect = async () => {
-      if (!mounted) return
-
-      // Если мы НЕ подключены, или идет процесс, просто обновляем refs на текущие значения
-      if (!status?.connected || isPowerButtonDisabled || isReconnecting) {
-        prevServerRef.current = selectedServer
-        prevRegimeRef.current = currentRegime
-        return
-      }
-
-      // Важная проверка: Если prevServerRef пуст (первый запуск приложения),
-      // но мы уже подключены, мы НЕ должны реконнектиться.
-      // Мы просто синхронизируем состояние UI с фактом подключения.
-      if (!prevServerRef.current && selectedServer) {
-        console.log(
-          "⚠️ [useHomeConnection] Initial state sync: Connected but no history. Skipping reconnect."
-        )
-        prevServerRef.current = selectedServer
-        prevRegimeRef.current = currentRegime
-        return
-      }
-
-      const serverChanged = selectedServer?.id !== prevServerRef.current?.id
-      const regimeChanged = currentRegime !== prevRegimeRef.current
-
-      if ((serverChanged || regimeChanged) && selectedServer) {
-        console.log("🔄 [useHomeConnection] Triggering auto-reconnect due to change:", {
-          serverChanged,
-          regimeChanged,
-          from: prevServerRef.current?.title,
-          to: selectedServer.title,
-        })
-
-        try {
-          await performReconnect()
-        } catch (error) {
-          console.error("❌ [useHomeConnection] Auto-reconnect failed:", error)
-        }
-      }
-
-      prevServerRef.current = selectedServer
-      prevRegimeRef.current = currentRegime
-    }
-
-    if (!isMountedRef.current) {
-      isMountedRef.current = true
-      // При первом маунте просто устанавливаем refs, не запуская логику
-      prevServerRef.current = selectedServer
-      prevRegimeRef.current = currentRegime
-    } else {
-      handleAutoReconnect()
-    }
-
-    return () => {
-      mounted = false
-    }
-  }, [
-    selectedServer,
-    currentRegime,
-    status?.connected,
-    isReconnecting,
-    isPowerButtonDisabled,
-    performReconnect,
-  ])
-
-  useEffect(() => {
-    if (status?.connected) {
-      dispatch({ type: "RESET_RECONNECT_ATTEMPTS" })
-    }
-  }, [status?.connected])
-
-  useEffect(() => {
-    return () => {
-      cancelOperations()
-    }
-  }, [cancelOperations])
-
+  // --- MANUAL TOGGLE (Кнопка) ---
   const handlePowerToggle = useCallback(async () => {
-    await withButtonLock(async () => {
-      if (status?.connected) {
-        try {
-          console.log("🔌 Disconnecting...")
-          await disconnect()
-          await refetchStatus()
-          dispatch({ type: "RESET_RECONNECT_ATTEMPTS" })
-        } catch (error) {
-          console.error("❌ Disconnect failed:", error)
-          await refetchStatus()
-          throw error
-        }
-      } else {
-        if (!validateConnectionParams()) {
-          throw new Error(validationError || "Connection validation failed")
-        }
-        try {
-          console.log("🔗 Attempting to connect...")
-          await performConnection(selectedServer!, actualMode)
-          dispatch({ type: "RESET_RECONNECT_ATTEMPTS" })
-        } catch (error) {
-          console.error("❌ Connection failed:", error)
-          throw error
-        }
+    if (operationLockRef.current || isConnecting || isReconnecting) return
+
+    // ОТКЛЮЧЕНИЕ
+    if (status?.connected) {
+      try {
+        operationLockRef.current = true
+        dispatch(setIsConnecting(true))
+        await disconnect()
+        await refetchStatus()
+        dispatch(setConnectionStatus({ connected: false, running: true } as VisheraStatus))
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err)
+        dispatch(setConnectionError(msg))
+      } finally {
+        operationLockRef.current = false
+        dispatch(setIsConnecting(false))
       }
-    })
+      return
+    }
+
+    // ПОДКЛЮЧЕНИЕ
+    if (!validateConnectionParams() || !selectedServer) return
+
+    try {
+      operationLockRef.current = true
+      dispatch(setIsConnecting(true))
+      dispatch(clearErrors())
+
+      if (actualMode === "custom") {
+        await generateCustomRuleConfig()
+        await new Promise(r => setTimeout(r, 500))
+      }
+
+      await connectWithRetry(selectedServer.uri, actualMode)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      dispatch(setConnectionError(msg))
+    } finally {
+      operationLockRef.current = false
+      dispatch(setIsConnecting(false))
+    }
   }, [
     status?.connected,
+    isConnecting,
+    isReconnecting,
     validateConnectionParams,
-    validationError,
     selectedServer,
-    currentRegime,
     actualMode,
-    disconnect,
-    performConnection,
+    generateCustomRuleConfig,
+    connectWithRetry,
+    dispatch,
     refetchStatus,
-    withButtonLock,
   ])
 
-  const isConnecting = connecting || disconnecting || generatingCustomRule || isReconnecting
   const isDisabled =
-    !selectedServer ||
-    statusLoading ||
-    !!validationError ||
-    !isAuthenticated ||
-    isPowerButtonDisabled
+    !selectedServer || !isAuthenticated || isConnecting || isReconnecting || generating
 
   return {
     selectedServer,
-    setSelectedServer,
+    currentRegime,
     validationError,
-    connectionError: connectionError || lastConnectionError,
-    isConnecting,
+    connectionError,
+    isConnecting: isConnecting || generating,
+    isReconnecting,
     isDisabled,
     handlePowerToggle,
     status,
-    isReconnecting,
-    connectionAttempts,
-    cancelOperations,
-    reconnectAttempts,
   }
 }
