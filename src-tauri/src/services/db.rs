@@ -1,4 +1,4 @@
-use crate::core::VisheraError;
+use crate::error::VisheraError;
 use chrono::{NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::mysql::MySqlPoolOptions;
@@ -55,7 +55,6 @@ pub struct DatabaseManager {
     config: DatabaseConfig,
     columns_cache: Mutex<Option<(Vec<String>, Instant)>>,
     cache_valid: AtomicBool,
-    // Убрано неиспользуемое поле health_check_task
 }
 
 impl DatabaseManager {

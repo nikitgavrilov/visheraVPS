@@ -56,6 +56,3 @@ pub enum VisheraError {
     #[error("Other error: {0}")]
     Other(String),
 }
-
-// Удаляем конфликтующую имплементацию From<std::io::Error>
-// так как уже есть #[from] std::io::Error для IoError

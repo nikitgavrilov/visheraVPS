@@ -3,11 +3,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-use crate::core::RoutingMode;
-use crate::core::SingBoxProcess;
-use crate::core::VisheraConfig;
-use crate::core::VisheraError;
-use crate::core::TUN_INTERFACE;
+use crate::core::config::RoutingMode;
+use crate::core::process::SingBoxProcess;
+use crate::core::config::VisheraConfig;
+use crate::error::VisheraError;
+use crate::utils::constants::TUN_INTERFACE;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub enum ConnectionState {

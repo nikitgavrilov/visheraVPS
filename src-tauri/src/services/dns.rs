@@ -1,4 +1,4 @@
-use crate::core::VisheraError;
+use crate::error::VisheraError;
 use lru::LruCache;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -607,6 +607,7 @@ impl DnsTester {
             .map(|r| r.response_time.as_nanos())
             .sum();
 
+        // ИСПРАВЛЕНО: Приводим результат деления к u64 для from_nanos
         Duration::from_nanos((total_nanos / successful_results.len() as u128) as u64)
     }
 

@@ -1,12 +1,7 @@
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use vishera_lib::{
-    auto_configure_dns, create_vishera_manager, debug_manager_state, generate_custom_rule_config,
-    generate_optimized_dns_config, get_app_data_file, get_auth_manager, get_database_manager,
-    get_dns_scan_results, get_status, get_vishera_manager, init_vishera_backend,
-    is_auth_manager_initialized, is_backend_initialized, is_database_manager_initialized,
-    is_vishera_manager_initialized, ping_server, quick_connect, quick_disconnect,
-    CustomRuleRequest, RoutingMode, SessionManager, VisheraConfig, VisheraError, TUN_INTERFACE,
+    get_auth_manager, init_vishera_backend, is_backend_initialized, RoutingMode, VisheraError,
 };
 
 #[derive(Parser)]
@@ -115,6 +110,7 @@ async fn main() -> Result<(), VisheraError> {
 
     let cli = Cli::parse();
 
+    // Для команд работы с БД и Аутентификацией проверяем статус инициализации
     match &cli.command {
         Commands::Auth { command: _ } | Commands::Db { command: _ } => {
             if !is_backend_initialized() {
@@ -132,7 +128,6 @@ async fn main() -> Result<(), VisheraError> {
             match command {
                 AuthCommands::Login { user_key } => {
                     println!("🔐 Authenticating with user key...");
-                    // ИСПРАВЛЕНО: authenticate_for_cli -> authenticate
                     match auth_manager.authenticate(&user_key).await {
                         Ok(session) => {
                             println!("✅ Authentication successful!");
@@ -176,12 +171,32 @@ async fn main() -> Result<(), VisheraError> {
                         Err(e) => eprintln!("❌ Authentication failed: {}", e),
                     }
                 }
-                // ... остальной код без изменений ...
-                _ => {}
+                AuthCommands::Logout => match auth_manager.logout().await {
+                    Ok(_) => println!("✅ Logged out successfully"),
+                    Err(e) => eprintln!("❌ Logout failed: {}", e),
+                },
+                AuthCommands::Session => {
+                    if let Some(session) = auth_manager.get_current_session().await {
+                        println!("Session active for user: {}", session.user_id);
+                    } else {
+                        println!("No active session");
+                    }
+                }
+                // Добавить остальные команды аутентификации по аналогии...
+                _ => println!("Command not implemented yet"),
             }
         }
-        // ... остальные команды без изменений ...
-        _ => {}
+        // Добавить обработку остальных основных команд...
+        Commands::Status => {
+            // Поскольку get_status возвращает struct, выведем простой текст
+            let status = vishera_lib::get_status().await;
+            println!("VPN Status:");
+            println!("  Running: {}", status.running);
+            println!("  Connected: {}", status.connected);
+            println!("  Interface: {:?}", status.interface);
+            println!("  State: {:?}", status.state);
+        }
+        _ => println!("This command is not fully implemented in CLI migration yet."),
     }
 
     Ok(())

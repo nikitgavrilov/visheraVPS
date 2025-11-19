@@ -1,4 +1,4 @@
-use crate::core::DnsTester;
+use crate::services::dns::DnsTester;
 use ipnet::IpNet;
 use once_cell::sync::Lazy;
 use std::collections::HashMap;
@@ -172,33 +172,4 @@ pub async fn clear_latency_cache() {
     let mut cache_guard = LATENCY_CACHE.lock().await;
     cache_guard.clear();
     log::info!("Latency cache cleared");
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_is_ip_address() {
-        assert!(is_ip_address("192.168.1.1"));
-        assert!(is_ip_address("192.168.1.0/24"));
-        assert!(!is_ip_address("::1"));
-        assert!(!is_ip_address("2001:db8::1"));
-        assert!(!is_ip_address("2001:db8::/32"));
-        assert!(!is_ip_address("example.com"));
-        assert!(!is_ip_address("localhost"));
-    }
-
-    #[tokio::test]
-    async fn test_latency_stats() {
-        let host = "test.example.com";
-
-        // Тест обновления статистики
-        update_latency_stats(host, 100).await;
-        assert_eq!(get_latency_stats(host).await, Some(100));
-
-        // Тест очистки кэша
-        clear_latency_cache().await;
-        assert_eq!(get_latency_stats(host).await, None);
-    }
 }

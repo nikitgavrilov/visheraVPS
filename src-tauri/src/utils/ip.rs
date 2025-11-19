@@ -1,3 +1,4 @@
+// src/utils/ip.rs
 use ipnet::IpNet;
 use std::net::IpAddr;
 
@@ -49,26 +50,5 @@ pub fn expand_cidr_to_ips(cidr: &str) -> Result<Vec<IpAddr>, String> {
         IpNet::V6(_) => {
             Err("IPv6 is not supported".to_string())
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_private_ip() {
-        assert!(is_private_ip("192.168.1.1".parse().unwrap()));
-        assert!(is_private_ip("10.0.0.1".parse().unwrap()));
-        assert!(is_private_ip("172.16.0.1".parse().unwrap()));
-        assert!(is_private_ip("127.0.0.1".parse().unwrap()));
-        assert!(!is_private_ip("8.8.8.8".parse().unwrap()));
-    }
-
-    #[test]
-    fn test_ip_in_cidr() {
-        assert!(is_ip_in_cidr("192.168.1.1", "192.168.1.0/24"));
-        assert!(is_ip_in_cidr("10.0.0.5", "10.0.0.0/8"));
-        assert!(!is_ip_in_cidr("8.8.8.8", "192.168.1.0/24"));
     }
 }

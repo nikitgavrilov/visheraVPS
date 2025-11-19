@@ -1,5 +1,4 @@
-// src-tauri/src/core/process.rs
-use crate::core::VisheraError;
+use crate::error::VisheraError;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Arc;
@@ -19,10 +18,9 @@ pub struct SingBoxProcess {
     running: Arc<Mutex<bool>>,
     state: Arc<Mutex<ProcessState>>,
     ready_signal: Arc<Mutex<Option<tokio::sync::oneshot::Sender<()>>>>,
-    cancellation_token: Arc<Mutex<bool>>, // Простая замена CancellationToken
+    cancellation_token: Arc<Mutex<bool>>,
 }
 
-// Добавляем реализацию Clone для SingBoxProcess
 impl Clone for SingBoxProcess {
     fn clone(&self) -> Self {
         Self {

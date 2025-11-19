@@ -37,9 +37,8 @@
     ],
     "resources": [
       "resources/**/*",
-      "resources/wintun.dll",
-      "configs/process_routing.json",
-      "configs/custom_routing_ru.json"
+      "configs/*",
+      "resources/wintun.dll"
     ],
     "windows": {
       "webviewInstallMode": {

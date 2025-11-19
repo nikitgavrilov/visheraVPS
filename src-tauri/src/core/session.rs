@@ -1,4 +1,4 @@
-use crate::core::VisheraError;
+use crate::error::VisheraError;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
@@ -18,7 +18,6 @@ pub struct SessionManager {
 impl SessionManager {
     pub fn new() -> Self {
         Self {
-            // ИСПРАВЛЕНО: Безопасный путь для CLI сессии
             session_file: crate::get_app_data_file("cli_session.json")
                 .unwrap_or_else(|_| PathBuf::from("cli_session.json")),
         }

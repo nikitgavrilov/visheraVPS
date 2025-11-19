@@ -4,6 +4,8 @@ version = "0.1.0"
 description = "Vishera Client"
 authors = ["you"]
 edition = "2021"
+# Указываем, какой бинарный файл запускать по умолчанию (для cargo run)
+default-run = "vishera"
 
 [lib]
 name = "vishera_lib"
@@ -13,18 +15,20 @@ crate-type = ["rlib", "cdylib"]
 tauri-build = { version = "^2", features = [] }
 
 [dependencies]
-# Tauri core - БЕЗ features
+# Tauri core
 tauri = { version = "^2", features = [] }
 
-# Tauri plugins для всех функций
+# Tauri plugins
 tauri-plugin-fs = "2"
 tauri-plugin-process = "2"
 tauri-plugin-os = "2"
 tauri-plugin-opener = "2"
-# Временно отключаем updater из-за проблем с инициализацией
-# tauri-plugin-updater = "2"
 
-regex = "1.0"
+# --- CLI Support ---
+clap = { version = "4.4", features = ["derive"] } 
+# -------------------
+
+regex = "1.10"
 lazy_static = "1.4"
 tokio-util = "0.7"
 
@@ -78,21 +82,21 @@ chrono = { version = "0.4", features = ["serde", "clock"] }
 # Process management
 sysinfo = "0.30"
 
-# Для директорий приложения
+# System directories
 dirs = "5.0"
 
-# Для работы с IP адресами и сетью
+# Network Utilities
 ipnet = "2.9"
 socket2 = "0.5"
 
-# Криптография для шифрования сессий
+# Cryptography
 aes-gcm = "0.10"
 hmac = "0.12"
 sha2 = "0.10"
 hex = "0.4"
 rand = "0.8"
 
-# LRU cache implementation
+# Cache
 lru = "0.12.0"
 
 # OS-specific dependencies

@@ -1,15 +1,21 @@
-// src-tauri/src/core/commands.rs
+use crate::core::auth::UserSession;
+use crate::core::config::{RoutingMode, VisheraConfig};
+use crate::core::manager::VisheraStatus;
+use crate::error::VisheraError;
+use crate::services::dns::DnsScanResult;
+use crate::services::net::measure_latency as ping_server;
+use crate::state::get_auth_manager;
+use crate::state::get_vishera_manager;
 use crate::{
-    auto_configure_dns, generate_custom_rule_config, generate_optimized_dns_config,
-    get_auth_manager, get_status, get_vishera_manager, ping_server, quick_connect,
-    quick_disconnect, CustomRuleRequest, DnsScanResult, RoutingMode, UserSession, VisheraConfig,
-    VisheraError, VisheraStatus,
+    auto_configure_dns as auto_conf_dns_fn, generate_custom_rule_config,
+    generate_optimized_dns_config, get_status as get_status_fn, CustomRuleRequest,
 };
 use serde_json;
 use std::net::IpAddr;
 use std::str::FromStr;
 
-/// Валидация VLESS URI
+// --- Validation Functions ---
+
 fn validate_vless_uri(uri: &str) -> Result<(), String> {
     if !uri.starts_with("vless://") {
         return Err("Invalid protocol. Only vless:// is supported".to_string());
@@ -19,12 +25,10 @@ fn validate_vless_uri(uri: &str) -> Result<(), String> {
         return Err("URI too long".to_string());
     }
 
-    // Проверка на потенциально опасные символы
     if uri.contains('\0') || uri.contains("..") {
         return Err("Invalid characters in URI".to_string());
     }
 
-    // Более строгая проверка структуры URI
     let parts: Vec<&str> = uri.split('@').collect();
     if parts.len() != 2 {
         return Err("Invalid URI format. Expected: vless://uuid@host:port?params".to_string());
@@ -42,7 +46,6 @@ fn validate_vless_uri(uri: &str) -> Result<(), String> {
         return Err("Invalid URI format. Missing host or port".to_string());
     }
 
-    // Проверка порта
     if let Ok(port) = host_port_parts[1]
         .split('?')
         .next()
@@ -59,17 +62,13 @@ fn validate_vless_uri(uri: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Валидация user key
 fn validate_user_key(user_key: &str) -> Result<(), String> {
     if user_key.is_empty() {
         return Err("User key cannot be empty".to_string());
     }
-
     if user_key.len() > 256 {
         return Err("User key too long".to_string());
     }
-
-    // Простая валидация без regex
     if user_key.chars().any(|c| {
         matches!(
             c,
@@ -78,43 +77,32 @@ fn validate_user_key(user_key: &str) -> Result<(), String> {
     }) {
         return Err("Invalid characters in user key".to_string());
     }
-
     Ok(())
 }
 
-/// Валидация доменного имени
 fn validate_domain(domain: &str) -> Result<(), String> {
     if domain.is_empty() {
         return Err("Domain cannot be empty".to_string());
     }
-
     if domain.len() > 253 {
         return Err("Domain too long".to_string());
     }
-
     if domain.contains('\0') || domain.contains("..") {
         return Err("Invalid characters in domain".to_string());
     }
-
-    // Простая валидация домена
     if domain.starts_with('-') || domain.ends_with('-') {
         return Err("Domain cannot start or end with hyphen".to_string());
     }
-
     Ok(())
 }
 
-/// Валидация location
 fn validate_location(location: &str) -> Result<(), String> {
     if location.is_empty() {
         return Err("Location cannot be empty".to_string());
     }
-
     if location.len() > 100 {
         return Err("Location name too long".to_string());
     }
-
-    // Простая валидация
     if location.chars().any(|c| {
         matches!(
             c,
@@ -123,35 +111,26 @@ fn validate_location(location: &str) -> Result<(), String> {
     }) {
         return Err("Invalid characters in location".to_string());
     }
-
     Ok(())
 }
 
-/// Валидация CIDR
 fn validate_cidr(cidr: &str) -> Result<(), String> {
     if cidr.is_empty() {
         return Err("CIDR cannot be empty".to_string());
     }
-
     if cidr.len() > 50 {
         return Err("CIDR too long".to_string());
     }
-
     if !cidr.contains('/') {
         return Err("Invalid CIDR format. Expected: IP/CIDR".to_string());
     }
-
     let parts: Vec<&str> = cidr.split('/').collect();
     if parts.len() != 2 {
         return Err("Invalid CIDR format".to_string());
     }
-
-    // Валидация IP
     if IpAddr::from_str(parts[0]).is_err() {
         return Err("Invalid IP address in CIDR".to_string());
     }
-
-    // Валидация маски
     if let Ok(mask) = parts[1].parse::<u8>() {
         if mask > 32 {
             return Err("Invalid CIDR mask".to_string());
@@ -159,9 +138,21 @@ fn validate_cidr(cidr: &str) -> Result<(), String> {
     } else {
         return Err("Invalid CIDR mask".to_string());
     }
-
     Ok(())
 }
+
+// --- Helper Wrappers from crate root to ensure safety ---
+// NOTE: quick_connect imported from lib.rs logic is exposed in Commands indirectly
+
+async fn cmd_quick_connect(uri: String, mode: RoutingMode) -> Result<VisheraStatus, VisheraError> {
+    // Delegate to library function
+    crate::quick_connect(&uri, mode).await
+}
+async fn cmd_quick_disconnect() -> Result<VisheraStatus, VisheraError> {
+    crate::quick_disconnect().await
+}
+
+// --- Commands ---
 
 #[tauri::command]
 pub async fn connect(uri: String, mode: String) -> Result<VisheraStatus, String> {
@@ -174,7 +165,7 @@ pub async fn connect(uri: String, mode: String) -> Result<VisheraStatus, String>
         _ => return Err("Invalid routing mode".to_string()),
     };
 
-    quick_connect(&uri, routing_mode).await.map_err(|e| {
+    cmd_quick_connect(uri, routing_mode).await.map_err(|e| {
         log::error!("Connection failed: {}", e);
         e.to_string()
     })
@@ -182,7 +173,7 @@ pub async fn connect(uri: String, mode: String) -> Result<VisheraStatus, String>
 
 #[tauri::command]
 pub async fn disconnect() -> Result<VisheraStatus, String> {
-    quick_disconnect().await.map_err(|e| {
+    cmd_quick_disconnect().await.map_err(|e| {
         log::error!("Disconnect failed: {}", e);
         e.to_string()
     })
@@ -190,7 +181,7 @@ pub async fn disconnect() -> Result<VisheraStatus, String> {
 
 #[tauri::command]
 pub async fn get_app_status() -> Result<VisheraStatus, String> {
-    Ok(get_status().await)
+    Ok(get_status_fn().await)
 }
 
 #[tauri::command]
@@ -245,7 +236,7 @@ pub async fn logout_user() -> Result<LogoutResult, String> {
     log::info!("🔄 Processing logout request from UI");
 
     let auth_manager = get_auth_manager();
-    let disconnect_result = quick_disconnect().await;
+    let disconnect_result = cmd_quick_disconnect().await;
 
     match auth_manager.logout().await {
         Ok(()) => {
@@ -344,7 +335,7 @@ pub async fn connect_to_location(location: String, mode: String) -> Result<Vishe
 
 #[tauri::command]
 pub async fn auto_dns_configure() -> Result<DnsScanResult, String> {
-    auto_configure_dns().await.map_err(|e| {
+    auto_conf_dns_fn().await.map_err(|e| {
         log::error!("DNS auto-configuration failed: {}", e);
         e.to_string()
     })
@@ -380,7 +371,7 @@ pub struct HealthCheckResult {
 
 #[tauri::command]
 pub async fn health_check() -> Result<HealthCheckResult, String> {
-    let status = get_status().await;
+    let status = get_status_fn().await;
     let auth_manager = get_auth_manager();
     let session = auth_manager.get_current_session().await;
 
@@ -400,17 +391,14 @@ pub async fn generate_advanced_rule_config(
     domains: Vec<String>,
     ip_cidrs: Vec<String>,
 ) -> Result<bool, String> {
-    // Валидация количества правил
     if process_names.len() + custom_process_names.len() + domains.len() + ip_cidrs.len() > 1000 {
         return Err("Too many rules configured".to_string());
     }
 
-    // Валидация доменов
     for domain in &domains {
         validate_domain(domain)?;
     }
 
-    // Валидация IP CIDR
     for cidr in &ip_cidrs {
         validate_cidr(cidr)?;
     }
@@ -454,7 +442,6 @@ pub async fn get_subscription_info() -> Result<SubscriptionInfo, String> {
             e.to_string()
         })?;
 
-    // Получаем дату начала подписки из сессии (если доступно) или используем дату аутентификации как fallback
     let subscription_start = session
         .subscription_start
         .unwrap_or(session.authenticated_at.naive_utc().date());
@@ -495,7 +482,6 @@ pub async fn check_subscription_status() -> Result<SubscriptionStatus, String> {
     })
 }
 
-// Добавим новую команду для принудительной проверки подписки
 #[tauri::command]
 pub async fn force_subscription_check() -> Result<bool, String> {
     let auth_manager = get_auth_manager();

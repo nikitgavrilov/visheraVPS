@@ -53,34 +53,42 @@ FunctionEnd
 Section "Main Application" SEC01
     SetOutPath "$INSTDIR"
     
-    ; === СОЗДАНИЕ ПАПОК ===
+    ; === СОЗДАНИЕ СТРУКТУРЫ ПАПОК ===
     CreateDirectory "$INSTDIR\resources"
     CreateDirectory "$INSTDIR\resources\scripts"
     CreateDirectory "$INSTDIR\logs"
     CreateDirectory "$INSTDIR\config"
-    CreateDirectory "$INSTDIR\configs"  ; ⚡ Все статичные конфиги
+    CreateDirectory "$INSTDIR\configs"  ; Важная папка для process_routing.json
     
-    ; === КОПИРОВАНИЕ ФАЙЛОВ ===
-    DetailPrint "📦 Копирование основных файлов..."
+    ; === КОПИРОВАНИЕ ОСНОВНЫХ ФАЙЛОВ (Exe Tauri) ===
+    DetailPrint "📦 Копирование приложения..."
     File /r "..\target\release\*.exe"
-    File /r "..\target\release\*.dll"
     
-    ; ⚡ ИСПРАВЛЕНО: Убран custom_routing.json, добавлен wintun.dll
-    DetailPrint "📄 Копирование конфигурационных файлов..."
+    ; === КОПИРОВАНИЕ КОНФИГУРАЦИЙ ===
+    ; Бекенд ищет их в папке 'configs' рядом с exe
+    DetailPrint "📄 Копирование правил маршрутизации..."
+    SetOutPath "$INSTDIR\configs"
     File "..\..\configs\custom_routing_ru.json"
     File "..\..\configs\process_routing.json"
     
-    DetailPrint "🔧 Копирование VPN-компонентов..."
+    ; === КОПИРОВАНИЕ БИНАРНИКОВ (SING-BOX & WINTUN) ===
+    ; Бекенд ищет sing-box.exe в 'resources'
+    DetailPrint "🔧 Копирование компонентов сети..."
+    SetOutPath "$INSTDIR\resources"
     File "..\..\resources\sing-box.exe"
-    File "..\..\resources\wintun.dll"  ; ⚡ НОВЫЙ ФАЙЛ - КРИТИЧЕН
+    File "..\..\resources\wintun.dll"
     
-    DetailPrint "📜 Копирование скриптов..."
+    ; === КОПИРОВАНИЕ СКРИПТОВ ===
+    DetailPrint "📜 Копирование сервисных скриптов..."
     SetOutPath "$INSTDIR\resources\scripts"
     File "..\..\resources\scripts\post_install.bat"
     File "..\..\resources\scripts\diagnostics.bat"
     File "..\..\resources\scripts\repair.bat"
     File "..\..\resources\scripts\uninstall_helper.bat"
     
+    ; === СБРОС ПУТИ В КОРЕНЬ ===
+    SetOutPath "$INSTDIR"
+
     ; === ЯРЛЫКИ ===
     CreateDirectory "$SMPROGRAMS\${APP_NAME}"
     CreateShortCut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${APP_NAME}.exe"
@@ -112,7 +120,7 @@ SectionEnd
 Function InstallDependencies
     SetOutPath "$TempDependenciesDir"
     
-    ; === 1. Visual C++ Redistributable (КРИТИЧНО) ===
+    ; === 1. Visual C++ Redistributable ===
     DetailPrint "🔍 Проверка VC++ Redistributable..."
     ReadRegDWORD $0 HKLM "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" "Major"
     ${If} $0 >= 14
@@ -134,7 +142,7 @@ Function InstallDependencies
         ${EndIf}
     ${EndIf}
     
-    ; === 2. WebView2 Runtime (КРИТИЧНО) ===
+    ; === 2. WebView2 Runtime ===
     DetailPrint "🔍 Проверка WebView2 Runtime..."
     ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
     ${If} $0 != ""
@@ -158,7 +166,7 @@ Function InstallDependencies
         ${EndIf}
     ${EndIf}
     
-    ; === 3. WireGuard TUN driver (НАДЕЖНОСТЬ) ===
+    ; === 3. WireGuard TUN driver ===
     DetailPrint "🔍 Проверка TUN драйвера..."
     ReadRegStr $0 HKLM "SOFTWARE\WireGuard" "Version"
     ${If} $0 != ""
@@ -175,16 +183,17 @@ Function InstallDependencies
             ${EndIf}
             Delete "$TempDependenciesDir\wireguard.exe"
         ${Else}
-            DetailPrint "⚠️ wireguard-installer.exe не найден. VPN может не работать без драйвера."
+            DetailPrint "⚠️ wireguard-installer.exe не найден. Использование Wintun.dll fallback."
         ${EndIf}
     ${EndIf}
     
-    ; === 4. Брандмауэр (ОБЯЗАТЕЛЬНО) ===
+    ; === 4. Брандмауэр ===
     DetailPrint "🔧 Настройка брандмауэра..."
     nsExec::Exec 'netsh advfirewall firewall add rule name="${APP_NAME}" dir=in action=allow program="$INSTDIR\${APP_NAME}.exe" enable=yes profile=any'
     nsExec::Exec 'netsh advfirewall firewall add rule name="${APP_NAME}" dir=out action=allow program="$INSTDIR\${APP_NAME}.exe" enable=yes profile=any'
-    nsExec::Exec 'netsh advfirewall firewall add rule name="SingBox" dir=in action=allow program="$INSTDIR\sing-box.exe" enable=yes profile=any'
-    nsExec::Exec 'netsh advfirewall firewall add rule name="SingBox" dir=out action=allow program="$INSTDIR\sing-box.exe" enable=yes profile=any'
+    ; Путь к sing-box изменен на папку resources
+    nsExec::Exec 'netsh advfirewall firewall add rule name="SingBox" dir=in action=allow program="$INSTDIR\resources\sing-box.exe" enable=yes profile=any'
+    nsExec::Exec 'netsh advfirewall firewall add rule name="SingBox" dir=out action=allow program="$INSTDIR\resources\sing-box.exe" enable=yes profile=any'
     DetailPrint "✅ Правила брандмауэра добавлены."
     
     ; Очистка
@@ -197,7 +206,7 @@ Function .onInstFailed
         DetailPrint "Очистка временных файлов после ошибки..."
         RMDir /r "$TempDependenciesDir"
     ${EndIf}
-    MessageBox MB_OK|MB_ICONSTOP "❌ Установка не удалась.$\n$\nПроверьте наличие всех файлов в installer."
+    MessageBox MB_OK|MB_ICONSTOP "❌ Установка не удалась.$\n$\nПроверьте наличие всех файлов в папке resources/dependencies."
 FunctionEnd
 
 Section "Uninstall"
@@ -208,20 +217,22 @@ Section "Uninstall"
     nsExec::Exec 'taskkill /F /IM "sing-box.exe"'
     Sleep 2000
     
-    ; Принудительное завершение
+    ; Принудительное завершение через PowerShell
     nsExec::Exec 'powershell -Command "Get-Process | Where-Object {$_.ProcessName -like ''*sing-box*'' -or $_.ProcessName -like ''*Vishera*''} | Stop-Process -Force"'
     
-    ; Удаление файлов
+    ; Удаление файлов приложения
     Delete "$INSTDIR\*.exe"
     Delete "$INSTDIR\*.dll"
     Delete "$INSTDIR\*.json"
-    Delete "$INSTDIR\resources\scripts\*.bat"
+    
+    ; Удаление ресурсов и конфигов
     RMDir /r "$INSTDIR\resources"
     RMDir /r "$INSTDIR\configs"
     
-    MessageBox MB_YESNO|MB_ICONQUESTION "Удалить логи и настройки?" IDNO skipLogsDelete
+    MessageBox MB_YESNO|MB_ICONQUESTION "Удалить логи и локальные настройки (AppData)?" IDNO skipLogsDelete
     RMDir /r "$INSTDIR\logs"
     RMDir /r "$INSTDIR\config"
+    ; Удаление данных в Roaming/Vishera (опционально, требует скрипта, так как переменная окружения APPDATA пользователя может отличаться от admin контекста uninstaller'а)
     skipLogsDelete:
     
     RMDir "$INSTDIR"
@@ -245,5 +256,5 @@ Function .onInstSuccess
     ${If} ${FileExists} "$TempDependenciesDir"}
         RMDir /r "$TempDependenciesDir"
     ${EndIf}
-    MessageBox MB_OK|MB_ICONINFORMATION "✅ Установка ${APP_NAME} завершена!$\n$\nВсе компоненты установлены. Приложение готово к работе.$\n$\nЗапуск: Пуск → ${APP_NAME}$\nДиагностика: Пуск → ${APP_NAME} → Диагностика"
+    MessageBox MB_OK|MB_ICONINFORMATION "✅ Установка ${APP_NAME} завершена!$\n$\nВсе компоненты настроены. Приложение готово к работе."
 FunctionEnd
