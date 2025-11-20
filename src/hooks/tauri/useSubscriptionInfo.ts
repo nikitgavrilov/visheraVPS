@@ -9,11 +9,10 @@ import {
 import { useAppDispatch, useAppSelector } from "../../store/hooks"
 import {
   setSubscriptionData,
-  setSubscriptionLoading,
+  setSubscriptionLoading, // Может пригодиться для ручного рефетча
   setSubscriptionError,
 } from "../../store/slices/subscription.slice"
 
-// Типы продублированы для удобства, но лучше импортировать из слайса
 interface SubscriptionInfo {
   status: string
   date: string
@@ -32,24 +31,17 @@ export const useSubscriptionInfo = (): UseSubscriptionInfoReturn => {
   const dispatch = useAppDispatch()
   const { isAuthenticated } = useAuth()
 
-  // Берем данные из Redux
   const { data, loading, error } = useAppSelector(state => state.subscription)
 
   const fetchSubscriptionInfo = async () => {
     if (!isAuthenticated) {
-      // Если не авторизован, данные можно не чистить, но ошибку не ставим
       return
     }
 
     try {
-      // Если данных нет, показываем лоадер. Если есть - обновляем тихо.
-      if (!data) {
-        dispatch(setSubscriptionLoading(true))
-      }
-
+      // Запрос данных
       const apiData: ApiSubscriptionInfo = await getSubscriptionInfo()
 
-      // Обработка данных
       let formattedDate = "Unknown Date"
       if (apiData.subscription_start) {
         const date = new Date(apiData.subscription_start)
@@ -63,9 +55,8 @@ export const useSubscriptionInfo = (): UseSubscriptionInfoReturn => {
         }
       }
 
-      // Определяем статус "Expired" для отображения текста
-      // Сама логика блокировки будет ниже через isExpired
       let isSubExpired = !apiData.is_active || apiData.days_remaining <= 0
+      // Если дней 0 - считаем истекшей
       if (apiData.days_remaining === 0) isSubExpired = true
 
       const statusText = isSubExpired ? "Expired" : "Active"
@@ -84,23 +75,22 @@ export const useSubscriptionInfo = (): UseSubscriptionInfoReturn => {
   }
 
   useEffect(() => {
-    // Запрашиваем данные при каждом монтировании (или смене авторизации)
-    // Но благодаря проверке if (!data) внутри fetch, мигания не будет
     fetchSubscriptionInfo()
   }, [isAuthenticated])
 
-  // Вычисляем isExpired на лету на основе данных из Redux
+  // Вычисляем isExpired
   const isExpired = useMemo(() => {
-    if (!data) return true // Нет данных = считаем истекшей (безопасность)
+    // Если данных нет - считаем expired, НО только если загрузка завершена.
+    // Этот флаг будет использоваться в RoutesApp вместе с проверкой loading.
+    if (!data) return true
     if (data.status === "Expired") return true
     if (data.daysLeft <= 0) return true
     return false
   }, [data])
 
-  // Важный момент для UI:
-  // Если данные есть в Redux, мы говорим компоненту, что загрузки НЕТ,
-  // даже если Redux state.loading === true (фоновое обновление).
-  // Это предотвращает мигание скелетонов.
+  // Эффективная загрузка:
+  // Если данные уже есть (от предыдущей сессии), мы не показываем лоадер (stale-while-revalidate),
+  // чтобы не мигало. Если данных нет совсем - показываем реальный статус loading.
   const effectiveLoading = !data && loading
 
   return {
@@ -108,6 +98,9 @@ export const useSubscriptionInfo = (): UseSubscriptionInfoReturn => {
     loading: effectiveLoading,
     error,
     isExpired,
-    refetch: fetchSubscriptionInfo,
+    refetch: () => {
+      dispatch(setSubscriptionLoading(true))
+      fetchSubscriptionInfo()
+    },
   }
 }

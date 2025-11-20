@@ -5,8 +5,8 @@
   justify-content: center; // Центрируем содержимое вертикально
   height: 100vh;
   width: 100%;
-  background-color: #1c1c1e;
-  color: #ffffff;
+  background-color: var(--bg-color);
+  color: var(--text-color);
   position: fixed;
   top: 0;
   left: 0;
@@ -21,7 +21,7 @@
     height: 120px;
 
     path {
-      fill: #ffffff;
+      // fill: #ffffff;
     }
   }
 }
@@ -29,7 +29,7 @@
 .label {
   font-size: 16px;
   font-weight: 400;
-  color: #ffffff;
+  color: var(--text-color);
   margin-bottom: 15px;
   opacity: 0.9;
 }
@@ -42,27 +42,6 @@
 }
 
 // Переопределяем стили CustomInput локально
-.inputWrapper :global(.CustomInput_input__style) {
-  background-color: #2c2c2e !important;
-  border: 1px solid #3a3a3c !important;
-  color: #ffffff !important;
-  border-radius: 12px !important;
-  padding: 14px 16px !important;
-  text-align: left;
-
-  &::placeholder {
-    color: #636366;
-  }
-
-  &:focus {
-    border-color: #ffffff !important;
-    outline: none !important;
-  }
-
-  &[aria-invalid="true"] {
-    border-color: #ff453a !important;
-  }
-}
 
 .error {
   color: #ff453a;
@@ -83,7 +62,7 @@
 
   background: none;
   border: none;
-  color: #ffffff;
+  color: var(--text-color);
   font-size: 14px;
   opacity: 0.6;
   cursor: pointer;

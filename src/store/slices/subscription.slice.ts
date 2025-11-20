@@ -16,7 +16,7 @@ interface SubscriptionState {
 
 const initialState: SubscriptionState = {
   data: null,
-  loading: false,
+  loading: true,
   error: null,
 }
 
@@ -36,9 +36,21 @@ const subscriptionSlice = createSlice({
       state.error = action.payload
       state.loading = false
     },
+    // --- НОВЫЙ ЭКШЕН ---
+    resetSubscription(state) {
+      state.data = null
+      state.loading = true // Важно: ставим true, чтобы Router ждал
+      state.error = null
+    },
+    // -------------------
   },
 })
 
-export const { setSubscriptionData, setSubscriptionLoading, setSubscriptionError } =
-  subscriptionSlice.actions
+export const {
+  setSubscriptionData,
+  setSubscriptionLoading,
+  setSubscriptionError,
+  resetSubscription, // Экспортируем
+} = subscriptionSlice.actions
+
 export default subscriptionSlice.reducer
