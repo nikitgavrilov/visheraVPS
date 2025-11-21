@@ -1,4 +1,4 @@
-import React, { ChangeEvent } from "react"
+import React, { ChangeEvent, FormEvent } from "react"
 import CustomInput from "../../../UI/CustomInput/CustomInput"
 
 interface InputKeyProps {
@@ -7,6 +7,8 @@ interface InputKeyProps {
   error: string
   disabled?: boolean
   maxLength?: number
+  // Добавляем проп для обработки Enter
+  onSubmit?: () => void
 }
 
 const InputKey: React.FC<InputKeyProps> = ({
@@ -15,13 +17,21 @@ const InputKey: React.FC<InputKeyProps> = ({
   error,
   disabled = false,
   maxLength = 16,
+  onSubmit,
 }) => {
   const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
     onChange(e.target.value)
   }
 
+  const handleFormSubmit = (e: FormEvent) => {
+    e.preventDefault() // <-- ГЛАВНОЕ: Останавливает "мигание" (перезагрузку)
+    if (onSubmit) {
+      onSubmit()
+    }
+  }
+
   return (
-    <form>
+    <form onSubmit={handleFormSubmit}>
       <CustomInput
         type="text"
         placeholder={disabled ? "Authenticating..." : "Enter 16-character key"}

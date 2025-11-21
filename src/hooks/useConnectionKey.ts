@@ -1,3 +1,5 @@
+// C:\Projects\current\Vishera\src\hooks\useConnectionKey.ts
+
 import { useState, useCallback, useEffect } from "react"
 import { useAuth } from "./tauri/useAuth"
 import { useLocalStorageState } from "./useLocalStorage"
@@ -8,7 +10,8 @@ interface UseConnectionKeyReturn {
   error: string
   setError: (error: string) => void
   isLoggingOut: boolean
-  handleLogin: () => Promise<void>
+  // Возвращаем Promise<boolean>, чтобы UI знал, делать редирект или нет
+  handleLogin: () => Promise<boolean>
   handleLogout: () => Promise<void>
   handleKeyChange: (key: string) => void
   storedKey: string
@@ -20,7 +23,6 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
   const [tempKey, setTempKey] = useState<string>(storedKey)
   const [error, setError] = useState<string>("")
   const [isLoggingOut, setIsLoggingOut] = useState(false)
-  // Добавлено локальное состояние, так как authStart больше не используется в login
   const [isLocalLoading, setIsLocalLoading] = useState(false)
 
   const { login, logout, user } = useAuth()
@@ -42,10 +44,10 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
     autoLogin()
   }, [storedKey, user, login, setStoredKey])
 
-  const handleLogin = useCallback(async () => {
+  const handleLogin = useCallback(async (): Promise<boolean> => {
     if (!tempKey.trim()) {
       setError("emptyKeyError")
-      return
+      return false
     }
 
     setIsLocalLoading(true)
@@ -53,11 +55,13 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
       await login(tempKey)
       setStoredKey(tempKey)
       setError("")
+      return true // Успех
     } catch (err) {
       let msg = "authenticationFailed"
       if (typeof err === "string") msg = err
       else if (err instanceof Error) msg = err.message
       setError(msg)
+      return false // Ошибка
     } finally {
       setIsLocalLoading(false)
     }
@@ -100,6 +104,6 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
     handleLogout,
     handleKeyChange,
     storedKey,
-    isLoading: isLocalLoading, // Теперь используем локальное состояние
+    isLoading: isLocalLoading,
   }
 }
