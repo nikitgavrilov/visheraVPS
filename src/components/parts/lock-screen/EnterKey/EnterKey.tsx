@@ -38,7 +38,14 @@ const EnterKey: React.FC = () => {
       setStoredKey(key)
       navigate("/")
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Authentication failed")
+      // ИСПРАВЛЕНИЕ: Ловим строковые ошибки от Rust ("Subscription expired")
+      let errorMsg = "Authentication failed"
+      if (typeof err === "string") {
+        errorMsg = err
+      } else if (err instanceof Error) {
+        errorMsg = err.message
+      }
+      setError(errorMsg)
     } finally {
       setIsLoading(false)
     }

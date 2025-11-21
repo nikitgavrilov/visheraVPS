@@ -1,14 +1,9 @@
-// tauri.commands.config.ts
+// src/config/tauri.commands.config.ts
 import { invoke } from "@tauri-apps/api/core"
 
 export interface ConnectRequest {
   uri: string
   mode: string
-}
-
-export interface PingRequest {
-  server: string
-  port: number
 }
 
 export interface VisheraStatus {
@@ -21,28 +16,36 @@ export interface VisheraStatus {
 
 export type ConnectionMode = "global" | "custom ru" | "custom"
 
+// ОБНОВЛЕНО: Структура сессии соответствует полям JSON из auth.rs (serde rename)
 export interface UserSession {
+  id: number // Добавлено
   user_id: string
   user_key: string
-  subscription_valid_until: string
+  // rename из auth.rs: "subscription_start" -> "subscription_date"
+  subscription_date: string
+  // rename из auth.rs: "subscription_valid_until" -> "subscription_day_left"
+  subscription_day_left: string
   servers: Record<string, string>
   authenticated_at: string
 }
 
+// ОБНОВЛЕНО: Структура для get_subscription_info (совпадает с Rust SubscriptionInfo)
 export interface SubscriptionInfo {
   user_id: string
-  subscription_start: string // добавлено
-  subscription_end: string // возможно, у вас есть это поле
-  days_remaining: number
+  subscription_date: string // string в Rust
+  subscription_day_left: string // string в Rust
+  days_remaining: number // i64 в Rust
   is_active: boolean
+  total_duration: number
   today: string
 }
 
-export interface DnsTestResults {
-  servers: Record<string, string>
-  best_servers: string[]
-  fastest_direct: string[]
-  fastest_proxy: string[]
+// Короткая версия статуса подписки (из команды check_subscription_status)
+export interface SubscriptionStatusResult {
+  is_active: boolean
+  days_remaining: number
+  valid_until: string
+  today: string
 }
 
 export interface DnsScanResult {
@@ -55,19 +58,44 @@ export interface DnsScanResult {
   scan_timestamp: string
 }
 
-export interface CacheStats {
-  total_entries: number
-  max_entries: number
-}
+// --- Commands ---
 
-export interface CustomRuleRequest {
-  processNames: string[]
-  customProcessNames: string[]
-  domains: string[]
-  ipCidrs: string[]
-}
+// Получить детальную инфу по подписке (структура из auth.rs)
+export const getSubscriptionInfo = (): Promise<SubscriptionInfo> => invoke("get_subscription_info")
 
-// Команда для генерации advanced rule config
+// Простая проверка статуса (активна или нет)
+export const checkSubscriptionStatus = (): Promise<SubscriptionStatusResult> =>
+  invoke("check_subscription_status")
+
+export const forceSubscriptionCheck = (): Promise<boolean> => invoke("force_subscription_check")
+
+export const connect = (uri: string, mode: ConnectionMode): Promise<VisheraStatus> =>
+  invoke("connect", { uri, mode })
+
+export const disconnect = (): Promise<VisheraStatus> => invoke("disconnect")
+export const getAppStatus = (): Promise<VisheraStatus> => invoke("get_app_status")
+
+export const authenticateUser = (userKey: string): Promise<UserSession> =>
+  invoke("authenticate_user", { userKey })
+
+export const getUserSession = (): Promise<UserSession | null> => invoke("get_user_session")
+export const validateSession = (): Promise<UserSession> => invoke("validate_session")
+export const logoutUser = (): Promise<boolean> => invoke("logout_user")
+
+// Возвращает Tuple [Название страны, ID локации/Ключ мапы]
+export const getAvailableLocations = (): Promise<[string, string][]> =>
+  invoke("get_available_locations")
+
+export const connectToLocation = (location: string, mode: ConnectionMode): Promise<VisheraStatus> =>
+  invoke("connect_to_location", { location, mode })
+
+// DNS и другие команды
+export const autoDnsConfigure = (): Promise<DnsScanResult> => invoke("auto_dns_configure")
+export const generateDnsConfig = (): Promise<any> => invoke("generate_dns_config")
+export const pingServerEndpoint = (server: string, port: number): Promise<number | null> =>
+  invoke("ping_server_endpoint", { server, port })
+export const healthCheck = (): Promise<boolean> => invoke("health_check")
+
 export const generateAdvancedRuleConfig = (
   processNames: string[],
   customProcessNames: string[],
@@ -80,75 +108,3 @@ export const generateAdvancedRuleConfig = (
     domains,
     ipCidrs,
   })
-
-// Основные команды подключения - обновлены типы параметров mode
-export const connect = (uri: string, mode: ConnectionMode): Promise<VisheraStatus> =>
-  invoke("connect", { uri, mode })
-
-export const disconnect = (): Promise<VisheraStatus> => invoke("disconnect")
-
-export const getAppStatus = (): Promise<VisheraStatus> => invoke("get_app_status")
-
-// Аутентификация и пользователи
-export const authenticateUser = (userKey: string): Promise<UserSession> =>
-  invoke("authenticate_user", { userKey })
-
-export const getUserSession = (): Promise<UserSession | null> => invoke("get_user_session")
-
-export const validateSession = (): Promise<UserSession> => invoke("validate_session")
-
-export const logoutUser = (): Promise<boolean> => invoke("logout_user")
-
-export const getAvailableLocations = (): Promise<[string, string][]> =>
-  invoke("get_available_locations")
-
-export const connectToLocation = (location: string, mode: ConnectionMode): Promise<VisheraStatus> =>
-  invoke("connect_to_location", { location, mode })
-
-export const getSubscriptionInfo = (): Promise<SubscriptionInfo> => invoke("get_subscription_info")
-
-// DNS команды
-export const testDns = (): Promise<DnsTestResults> => invoke("test_dns")
-
-export const autoDnsConfigure = (): Promise<DnsScanResult> => invoke("auto_dns_configure")
-
-export const quickDnsScan = (): Promise<DnsScanResult> => invoke("quick_dns_scan")
-
-export const generateDnsConfig = (): Promise<any> => invoke("generate_dns_config")
-
-export const clearDnsCache = (): Promise<boolean> => invoke("clear_dns_cache")
-
-export const getDnsCacheStats = (): Promise<CacheStats> => invoke("get_dns_cache_stats")
-
-// Сетевые команды
-export const pingServerEndpoint = (server: string, port: number): Promise<number | null> =>
-  invoke("ping_server_endpoint", { server, port })
-
-export const healthCheck = (): Promise<boolean> => invoke("health_check")
-
-// Команды управления правилами
-export const generateRuleConfig = (processNames: string[]): Promise<boolean> =>
-  invoke("generate_rule_config", { processNames })
-
-// Экспорт всех команд для удобного импорта
-export default {
-  connect,
-  disconnect,
-  getAppStatus,
-  authenticateUser,
-  getUserSession,
-  validateSession,
-  logoutUser,
-  getAvailableLocations,
-  connectToLocation,
-  getSubscriptionInfo,
-  testDns,
-  autoDnsConfigure,
-  quickDnsScan,
-  generateDnsConfig,
-  clearDnsCache,
-  getDnsCacheStats,
-  pingServerEndpoint,
-  healthCheck,
-  generateRuleConfig,
-}

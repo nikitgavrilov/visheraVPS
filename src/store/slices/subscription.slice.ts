@@ -2,8 +2,10 @@
 
 import { createSlice, PayloadAction } from "@reduxjs/toolkit"
 
+// 1. Объявляем расширенный интерфейс
 export interface SubscriptionStateData {
   status: string
+  startDate: string // <--- Это поле обязательно для исправления ошибки
   date: string
   daysLeft: number
 }
@@ -36,13 +38,11 @@ const subscriptionSlice = createSlice({
       state.error = action.payload
       state.loading = false
     },
-    // --- НОВЫЙ ЭКШЕН ---
     resetSubscription(state) {
       state.data = null
-      state.loading = true // Важно: ставим true, чтобы Router ждал
+      state.loading = true
       state.error = null
     },
-    // -------------------
   },
 })
 
@@ -50,7 +50,7 @@ export const {
   setSubscriptionData,
   setSubscriptionLoading,
   setSubscriptionError,
-  resetSubscription, // Экспортируем
+  resetSubscription,
 } = subscriptionSlice.actions
 
 export default subscriptionSlice.reducer

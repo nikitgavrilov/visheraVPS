@@ -1,4 +1,11 @@
+// src/hooks/useServers.tsx
 import React, { useMemo } from "react"
+import { useAppSelector } from "../store/hooks"
+import { useAvailableLocations } from "./tauri/useAvailableLocations"
+import { useAuth } from "./tauri/useAuth"
+import { IServer } from "../types/IServer"
+
+// Импорты иконок
 import FlagUSA from "../icons/flags/FlagUSA"
 import FlagNetherlands from "../icons/flags/FlagNetherlands"
 import FlagGermany from "../icons/flags/FlagGermany"
@@ -7,22 +14,23 @@ import FlagSerbia from "../icons/flags/FlagSerbia"
 import FlagKorea from "../icons/flags/FlagKorea"
 import FlagKazakhstan from "../icons/flags/FlagKazakhstan"
 import FlagHK from "../icons/flags/FlagHK"
-
-import { IServer } from "../types/IServer"
-import { useAvailableLocations } from "./tauri/useAvailableLocations"
-import { useAuth } from "./tauri/useAuth"
 import FlagRomania from "../icons/flags/FlagRomania"
+import FlagRussia from "../icons/flags/FlagRussia"
 
-const locationIcons: Record<string, React.ReactNode> = {
-  USA: <FlagUSA />,
-  Netherlands: <FlagNetherlands />,
-  Germany: <FlagGermany />,
-  Finland: <FlagFinland />,
-  Serbia: <FlagSerbia />,
-  Korea: <FlagKorea />,
-  Kazakhstan: <FlagKazakhstan />,
-  "Hong Kong": <FlagHK />,
-  Romania: <FlagRomania />,
+// Хелпер для иконок
+const getFlagIcon = (locationName: string): React.ReactNode => {
+  const name = locationName.toLowerCase()
+  if (name.includes("usa") || name.includes("united states")) return <FlagUSA />
+  if (name.includes("netherlands")) return <FlagNetherlands />
+  if (name.includes("germany")) return <FlagGermany />
+  if (name.includes("finland")) return <FlagFinland />
+  if (name.includes("serbia")) return <FlagSerbia />
+  if (name.includes("korea")) return <FlagKorea />
+  if (name.includes("kazakhstan")) return <FlagKazakhstan />
+  if (name.includes("hong kong")) return <FlagHK />
+  if (name.includes("romania")) return <FlagRomania />
+  if (name.includes("russia")) return <FlagRussia />
+  return <div>🌐</div>
 }
 
 interface UseServersReturn {
@@ -34,41 +42,42 @@ interface UseServersReturn {
 }
 
 export const useServers = (): UseServersReturn => {
+  // Исправлены пути импортов, теперь TypeScript корректно увидит типы возвращаемых данных
   const { locations, loading: locationsLoading, error: locationsError } = useAvailableLocations()
   const { user, isAuthenticated } = useAuth()
+
+  // Получаем состояние только для чтения (если понадобится в будущем),
+  // dispatch убрали так как он не использовался
+  const _reduxSelectedId = useAppSelector(state => state.servers.selectedServerId)
 
   const servers = useMemo((): IServer[] => {
     if (!isAuthenticated || !user?.servers || locations.length === 0) {
       return []
     }
 
-    const serverList = locations
-      .map((location: [string, string]): IServer => {
-        const [locationName, locationId] = location
-        const serverUri = user.servers[locationId]
+    // locations имеет тип [string, string][], поэтому типы name и key выводятся автоматически
+    return locations
+      .map(([name, key]) => {
+        // URI берем из сессии пользователя
+        const serverUri = user.servers[key] || ""
 
         return {
-          id: locationId,
-          title: locationName,
-          icon: locationIcons[locationName] || <div>🌐</div>,
-          uri: serverUri || "",
+          id: key, // ID локации
+          title: name, // Название
+          icon: getFlagIcon(name),
+          uri: serverUri,
         }
       })
-      .filter((server: IServer) => server.uri && server.uri.startsWith("vless://"))
-
-    console.log("🔄 [useServers] Processed servers:", {
-      total: serverList.length,
-      servers: serverList.map(s => ({ title: s.title, hasUri: !!s.uri })),
-    })
-
-    return serverList
+      .filter((s: IServer) => !!s.uri) // Явно указываем тип аргумента фильтра
   }, [locations, user, isAuthenticated])
+
+  const isEmpty = servers.length === 0 && !locationsLoading
 
   return {
     servers,
     loading: locationsLoading,
     error: locationsError,
-    isEmpty: servers.length === 0 && !locationsLoading,
+    isEmpty,
     isUnauthorized: !isAuthenticated,
   }
 }

@@ -1,4 +1,4 @@
-// C:\Projects\current\Vishera\src\store\slices\auth.slice.ts
+// src/store/slices/auth.slice.ts
 
 import { createSlice, PayloadAction } from "@reduxjs/toolkit"
 import { UserSession } from "../../config/tauri.commands.config"
@@ -8,13 +8,13 @@ interface AuthState {
   isAuthenticated: boolean
   loading: boolean
   error: string | null
-  initialized: boolean // Флаг, что первая проверка прошла
+  initialized: boolean
 }
 
 const initialState: AuthState = {
   user: null,
   isAuthenticated: false,
-  loading: true, // При первом старте приложения мы загружаемся
+  loading: true,
   error: null,
   initialized: false,
 }
@@ -24,7 +24,6 @@ const authSlice = createSlice({
   initialState,
   reducers: {
     authStart(state) {
-      // Не сбрасываем user в null, чтобы не мигало при ревалидации
       state.loading = true
       state.error = null
     },

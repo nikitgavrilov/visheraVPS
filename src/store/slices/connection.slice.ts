@@ -13,29 +13,23 @@ interface ConnectionState {
   validationError: string | null
 }
 
-// Функция для безопасного чтения и парсинга из LocalStorage
 const getInitialRegime = (): Regime => {
   try {
     const saved = localStorage.getItem("current-regime")
     if (!saved) return "global"
-
-    // Пытаемся распарсить, так как старый хук сохранял данные через JSON.stringify
-    // Это превращало "global" в "\"global\""
+    // Пробуем распарсить JSON, если сохраняли через JSON.stringify
     try {
       const parsed = JSON.parse(saved)
-      // Если распарсилось в валидную строку режима - возвращаем
       if (parsed === "global" || parsed === "custom ru") {
         return parsed
       }
-      // Если это просто строка без кавычек (новый формат), JSON.parse может упасть или вернуть то же самое
       return saved as Regime
     } catch {
-      // Если JSON.parse упал (например, там просто текст global без кавычек), возвращаем как есть
+      // Если это просто строка
       if (saved === "global" || saved === "custom ru") {
         return saved as Regime
       }
     }
-
     return "global"
   } catch {
     return "global"
@@ -57,8 +51,6 @@ const connectionSlice = createSlice({
   reducers: {
     setRegime(state, action: PayloadAction<Regime>) {
       state.currentRegime = action.payload
-      // Сохраняем в формате JSON, чтобы поддерживать совместимость с возможными старыми хуками
-      // и чтобы при перезагрузке getInitialRegime корректно это читал
       localStorage.setItem("current-regime", JSON.stringify(action.payload))
     },
     setConnectionStatus(state, action: PayloadAction<VisheraStatus | null>) {
@@ -83,6 +75,7 @@ const connectionSlice = createSlice({
   },
 })
 
+// ВОТ ЗДЕСЬ ЭКСПОРТИРУЮТСЯ НУЖНЫЕ МЕТОДЫ
 export const {
   setRegime,
   setConnectionStatus,

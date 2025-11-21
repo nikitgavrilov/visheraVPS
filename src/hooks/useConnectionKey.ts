@@ -20,39 +20,46 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
   const [tempKey, setTempKey] = useState<string>(storedKey)
   const [error, setError] = useState<string>("")
   const [isLoggingOut, setIsLoggingOut] = useState(false)
+  // Добавлено локальное состояние, так как authStart больше не используется в login
+  const [isLocalLoading, setIsLocalLoading] = useState(false)
 
-  const { login, logout, user, loading: authLoading } = useAuth()
+  const { login, logout, user } = useAuth()
 
-  // Автоматический логин при наличии сохраненного ключа
   useEffect(() => {
     const autoLogin = async () => {
       if (storedKey && storedKey.trim() && !user) {
+        setIsLocalLoading(true)
         try {
           await login(storedKey)
         } catch (err) {
-          // При ошибке авто-логина очищаем сохраненный ключ
           setStoredKey("")
           setTempKey("")
+        } finally {
+          setIsLocalLoading(false)
         }
       }
     }
-
     autoLogin()
   }, [storedKey, user, login, setStoredKey])
 
   const handleLogin = useCallback(async () => {
     if (!tempKey.trim()) {
-      setError("emptyKeyError") // Будет переведено через i18n
+      setError("emptyKeyError")
       return
     }
 
+    setIsLocalLoading(true)
     try {
       await login(tempKey)
       setStoredKey(tempKey)
       setError("")
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "authenticationFailed"
-      setError(errorMessage)
+      let msg = "authenticationFailed"
+      if (typeof err === "string") msg = err
+      else if (err instanceof Error) msg = err.message
+      setError(msg)
+    } finally {
+      setIsLocalLoading(false)
     }
   }, [tempKey, login, setStoredKey])
 
@@ -64,8 +71,10 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
       setTempKey("")
       setError("")
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "logoutFailed"
-      setError(errorMessage)
+      let msg = "logoutFailed"
+      if (typeof err === "string") msg = err
+      else if (err instanceof Error) msg = err.message
+      setError(msg)
     } finally {
       setIsLoggingOut(false)
     }
@@ -74,7 +83,6 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
   const handleKeyChange = useCallback(
     (key: string) => {
       setTempKey(key)
-      // Очищаем ошибку при вводе нового текста
       if (error && key.trim()) {
         setError("")
       }
@@ -92,6 +100,6 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
     handleLogout,
     handleKeyChange,
     storedKey,
-    isLoading: authLoading,
+    isLoading: isLocalLoading, // Теперь используем локальное состояние
   }
 }

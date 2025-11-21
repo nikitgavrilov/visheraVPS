@@ -1,26 +1,28 @@
-// C:\Projects\current\Vishera\src\hooks\tauri\useSubscriptionUnfo.ts
+// C:\Projects\current\Vishera\src\hooks\tauri\useSubscriptionInfo.ts
 
-import { useEffect, useMemo } from "react"
-import { useAuth } from "./useAuth"
+import { useEffect, useMemo, useCallback } from "react"
+import { useAuth, calculateDaysLeftFromDate } from "./useAuth"
 import {
-  getSubscriptionInfo,
-  SubscriptionInfo as ApiSubscriptionInfo,
+  authenticateUser,
+  UserSession,
+  disconnect,
+  logoutUser,
 } from "../../config/tauri.commands.config"
 import { useAppDispatch, useAppSelector } from "../../store/hooks"
 import {
   setSubscriptionData,
-  setSubscriptionLoading, // Может пригодиться для ручного рефетча
-  setSubscriptionError,
+  setSubscriptionLoading,
+  resetSubscription,
 } from "../../store/slices/subscription.slice"
-
-interface SubscriptionInfo {
-  status: string
-  date: string
-  daysLeft: number
-}
+import { logoutSuccess, authSuccess } from "../../store/slices/auth.slice"
 
 interface UseSubscriptionInfoReturn {
-  subscriptionInfo: SubscriptionInfo | null
+  subscriptionInfo: {
+    status: string
+    startDate: string
+    date: string
+    daysLeft: number
+  } | null
   loading: boolean
   error: string | null
   isExpired: boolean
@@ -30,68 +32,86 @@ interface UseSubscriptionInfoReturn {
 export const useSubscriptionInfo = (): UseSubscriptionInfoReturn => {
   const dispatch = useAppDispatch()
   const { isAuthenticated } = useAuth()
+  const { user } = useAppSelector(state => state.auth)
 
   const { data, loading, error } = useAppSelector(state => state.subscription)
 
-  const fetchSubscriptionInfo = async () => {
-    if (!isAuthenticated) {
-      return
-    }
+  // Вспомогательная функция полного выхода
+  const performLogout = useCallback(async () => {
+    console.warn("⛔ [useSubscriptionInfo] Expiration detected. Logging out...")
+    try {
+      await disconnect()
+    } catch (e) {}
+    try {
+      await logoutUser()
+    } catch (e) {}
+    dispatch(logoutSuccess())
+    dispatch(resetSubscription())
+  }, [dispatch])
+
+  const refreshSubscriptionData = useCallback(async () => {
+    if (!isAuthenticated || !user?.user_key) return
 
     try {
-      // Запрос данных
-      const apiData: ApiSubscriptionInfo = await getSubscriptionInfo()
+      // Попытка обновить сессию.
+      // Если подписка истекла, authenticateUser выбросит ошибку "Subscription expired".
+      const freshSession: UserSession = await authenticateUser(user.user_key)
 
-      let formattedDate = "Unknown Date"
-      if (apiData.subscription_start) {
-        const date = new Date(apiData.subscription_start)
-        if (!isNaN(date.getTime())) {
-          const day = String(date.getDate()).padStart(2, "0")
-          const month = String(date.getMonth() + 1).padStart(2, "0")
-          const year = date.getFullYear()
-          formattedDate = `${day}.${month}.${year}`
-        } else {
-          formattedDate = apiData.subscription_start
-        }
+      // Если промис выполнился, значит бекенд считает сессию валидной (или еще не понял, что она истекла).
+      // Перепроверяем математикой дат на клиенте (на случай 0 дней).
+      const calculatedDays = calculateDaysLeftFromDate(freshSession.subscription_day_left)
+
+      if (calculatedDays < 0) {
+        await performLogout()
+        return
       }
 
-      let isSubExpired = !apiData.is_active || apiData.days_remaining <= 0
-      // Если дней 0 - считаем истекшей
-      if (apiData.days_remaining === 0) isSubExpired = true
+      const statusText = "Active"
 
-      const statusText = isSubExpired ? "Expired" : "Active"
-
+      // Обновляем данные UI
       dispatch(
         setSubscriptionData({
           status: statusText,
-          date: formattedDate,
-          daysLeft: apiData.days_remaining,
+          startDate: freshSession.subscription_date || "",
+          date: freshSession.subscription_day_left || "",
+          daysLeft: calculatedDays,
         })
       )
+
+      // Обновляем сессию в хранилище
+      dispatch(authSuccess(freshSession))
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "Failed to fetch subscription info"
-      dispatch(setSubscriptionError(errorMessage))
+      // Ошибка может быть "Network error" или "Subscription expired"
+      if (isAuthenticated) {
+        const errorMsg = err instanceof Error ? err.message : String(err)
+
+        // КЛЮЧЕВОЕ ИСПРАВЛЕНИЕ:
+        // Проверяем текст ошибки. Если бекенд вернул ошибку подписки - разлогиниваемся.
+        if (errorMsg.includes("Subscription expired")) {
+          await performLogout()
+        } else {
+          console.warn("⚠️ Background sync failed (non-critical):", errorMsg)
+        }
+      }
     }
-  }
+  }, [isAuthenticated, user, dispatch, performLogout])
 
   useEffect(() => {
-    fetchSubscriptionInfo()
-  }, [isAuthenticated])
+    if (isAuthenticated && user?.user_key) {
+      refreshSubscriptionData()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
-  // Вычисляем isExpired
   const isExpired = useMemo(() => {
-    // Если данных нет - считаем expired, НО только если загрузка завершена.
-    // Этот флаг будет использоваться в RoutesApp вместе с проверкой loading.
-    if (!data) return true
-    if (data.status === "Expired") return true
-    if (data.daysLeft <= 0) return true
+    if (data) {
+      return data.daysLeft < 0 || data.status === "Expired"
+    }
+    if (!loading) return true
     return false
-  }, [data])
+  }, [data, loading])
 
-  // Эффективная загрузка:
-  // Если данные уже есть (от предыдущей сессии), мы не показываем лоадер (stale-while-revalidate),
-  // чтобы не мигало. Если данных нет совсем - показываем реальный статус loading.
-  const effectiveLoading = !data && loading
+  const effectiveLoading = loading && !data
 
   return {
     subscriptionInfo: data,
@@ -100,7 +120,7 @@ export const useSubscriptionInfo = (): UseSubscriptionInfoReturn => {
     isExpired,
     refetch: () => {
       dispatch(setSubscriptionLoading(true))
-      fetchSubscriptionInfo()
+      refreshSubscriptionData()
     },
   }
 }
