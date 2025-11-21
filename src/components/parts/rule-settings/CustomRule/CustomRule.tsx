@@ -1,3 +1,5 @@
+// C:\Projects\current\Vishera\src\components\parts\rule-settings\CustomRule\CustomRule.tsx
+
 import React, { ChangeEvent, FormEvent, useCallback } from "react"
 import styles from "./CustomRule.module.scss"
 import ToggleSwitcher from "../../../UI/ToggleSwitcher/ToggleSwitcher"
@@ -26,35 +28,42 @@ const CustomRule: React.FC<CustomRuleProps> = ({
 }) => {
   const { t } = useTranslation()
 
-  const handleFormSubmit = useCallback(
-    (e: FormEvent) => {
-      e.preventDefault()
-      console.log("Form data:", data)
-      console.log(
-        "Active processes:",
-        processes.filter(p => p.isEnabled)
-      )
-      console.log("Rule configuration active:", isRuleConfigurationActive)
-    },
-    [data, processes, isRuleConfigurationActive]
-  )
+  const handleFormSubmit = useCallback((e: FormEvent) => {
+    e.preventDefault()
+  }, [])
 
   const handleTextAreaChange = useCallback(
     (field: keyof IRule) => (e: ChangeEvent<HTMLTextAreaElement>) => {
-      onDataChange({ ...data, [field]: e.target.value })
+      // Разрешаем менять данные, только если активно (хотя disabled textarea и так не даст)
+      if (isRuleConfigurationActive) {
+        onDataChange({ ...data, [field]: e.target.value })
+      }
     },
-    [data, onDataChange]
+    [data, onDataChange, isRuleConfigurationActive]
   )
 
   const handleProcessToggle = useCallback(
     (id: string | number, isEnabled: boolean) => {
-      const updatedProcesses = processes.map(process =>
-        process.id === id ? { ...process, isEnabled } : process
-      )
-      onProcessesChange(updatedProcesses)
+      if (isRuleConfigurationActive) {
+        const updatedProcesses = processes.map(process =>
+          process.id === id ? { ...process, isEnabled } : process
+        )
+        onProcessesChange(updatedProcesses)
+      }
     },
-    [processes, onProcessesChange]
+    [processes, onProcessesChange, isRuleConfigurationActive]
   )
+
+  // ИСКУССТВЕННАЯ ПОДМЕНА ДЛЯ ВИЗУАЛА:
+  // Если неактивно, показываем пустые значения.
+  // Реальный стейт в RuleSettings остается нетронутым.
+  const displayData = isRuleConfigurationActive
+    ? data
+    : { processName: "", domainName: "", IPCidr: "", ruleSet: "" }
+
+  const displayProcesses = isRuleConfigurationActive
+    ? processes
+    : processes.map(p => ({ ...p, isEnabled: false }))
 
   return (
     <form
@@ -70,10 +79,11 @@ const CustomRule: React.FC<CustomRuleProps> = ({
         />
       </div>
       <h2 className={styles.title}>{t("customRuleSet")}</h2>
+
       <div className={styles.field}>
         <ToggleDropdown
           title="Process Name"
-          items={processes}
+          items={displayProcesses} // Передаем подмененный массив
           onToggle={handleProcessToggle}
           disabled={!isRuleConfigurationActive}
         />
@@ -81,7 +91,7 @@ const CustomRule: React.FC<CustomRuleProps> = ({
       <div className={styles.field}>
         <CustomTextArea
           placeholder="Process Name Custom (каждое значение с новой строки: SHIFT+ENTER)"
-          value={data.processName}
+          value={displayData.processName} // Передаем подмененное значение
           onChange={handleTextAreaChange("processName")}
           disabled={!isRuleConfigurationActive}
         />
@@ -89,7 +99,7 @@ const CustomRule: React.FC<CustomRuleProps> = ({
       <div className={styles.field}>
         <CustomTextArea
           placeholder="Domain Name (каждое значение с новой строки: SHIFT+ENTER)"
-          value={data.domainName}
+          value={displayData.domainName}
           onChange={handleTextAreaChange("domainName")}
           disabled={!isRuleConfigurationActive}
         />
@@ -97,7 +107,7 @@ const CustomRule: React.FC<CustomRuleProps> = ({
       <div className={styles.field}>
         <CustomTextArea
           placeholder="IP Cidr (каждое значение с новой строки: SHIFT+ENTER)"
-          value={data.IPCidr}
+          value={displayData.IPCidr}
           onChange={handleTextAreaChange("IPCidr")}
           disabled={!isRuleConfigurationActive}
         />
