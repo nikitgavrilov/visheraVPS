@@ -4,7 +4,6 @@ version = "0.1.0"
 description = "Vishera Client"
 authors = ["you"]
 edition = "2021"
-# Указываем, какой бинарный файл запускать по умолчанию (для cargo run)
 default-run = "vishera"
 
 [lib]
@@ -28,6 +27,9 @@ tauri-plugin-opener = "2"
 clap = { version = "4.4", features = ["derive"] } 
 # -------------------
 
+# --- Network Client (REPLACEMENT FOR SQLX) ---
+reqwest = { version = "0.11", features = ["json", "stream", "rustls-tls"] }
+
 regex = "1.10"
 lazy_static = "1.4"
 tokio-util = "0.7"
@@ -43,9 +45,8 @@ serde_json = "1"
 log = "0.4"
 env_logger = "0.10"
 
-# Networking
+# Networking Utils
 url = "2.5"
-reqwest = { version = "0.11", features = ["json", "stream", "rustls-tls"] }
 
 # Error handling
 thiserror = "1.0"
@@ -67,14 +68,8 @@ trust-dns-resolver = { version = "0.23", features = [
     "system-config"
 ] }
 
-# Database
-sqlx = { version = "0.7", default-features = false, features = [
-    "mysql", 
-    "runtime-tokio-rustls", 
-    "macros", 
-    "chrono",
-    "migrate"
-] }
+# --- Database Drivers REMOVED ---
+# sqlx was removed in favor of API architecture
 
 # Date/time
 chrono = { version = "0.4", features = ["serde", "clock"] }

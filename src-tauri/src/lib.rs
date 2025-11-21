@@ -5,7 +5,7 @@ pub mod services;
 pub mod state;
 pub mod utils;
 
-// Re-exports
+// Re-exports for external usage
 pub use api::commands::*;
 pub use core::auth::AuthManager;
 pub use core::config::{RoutingMode, VisheraConfig};
@@ -26,8 +26,9 @@ pub use utils::ip::{
 
 use serde::Deserialize;
 use serde_json::json;
+use std::env;
 use std::fs;
-use std::path::PathBuf; // Path удален
+use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -35,10 +36,10 @@ use tokio::sync::Mutex;
 
 #[derive(Debug, serde::Deserialize)]
 pub struct CustomRuleRequest {
-    pub process_names: Vec<String>, // App Names selected in GUI (e.g. ["Instagram", "Discord"])
-    pub custom_process_names: Vec<String>, // Manually typed .exe
-    pub domains: Vec<String>,       // Manually typed domains
-    pub ip_cidrs: Vec<String>,      // Manually typed CIDRs
+    pub process_names: Vec<String>,
+    pub custom_process_names: Vec<String>,
+    pub domains: Vec<String>,
+    pub ip_cidrs: Vec<String>,
 }
 
 // Wrapper for reading the JSON file structure
@@ -96,7 +97,7 @@ pub fn get_app_data_file(filename: &str) -> Result<PathBuf, VisheraError> {
 }
 
 fn find_source_asset(filename: &str) -> Option<PathBuf> {
-    // 1. Dev environment
+    // 1. Dev environment (current dir)
     if let Ok(cwd) = std::env::current_dir() {
         let dev_path = cwd.join("configs").join(filename);
         if dev_path.exists() {
@@ -110,7 +111,7 @@ fn find_source_asset(filename: &str) -> Option<PathBuf> {
             if prod_path.exists() {
                 return Some(prod_path);
             }
-            // Fallback for some installers
+            // Fallback for some installer structures
             let prod_path_up = parent.join("../configs").join(filename);
             if prod_path_up.exists() {
                 return Some(prod_path_up);
@@ -195,17 +196,21 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
     }
 
     // 3. Init State Managers
-    let db_url = "mysql://vishera_user:l7SO8mzasEfAPja@146.19.247.155:3306/vishera_db";
-    let db_manager = Arc::new(DatabaseManager::new(db_url).await?);
+
+    // --- ВАЖНОЕ ИЗМЕНЕНИЕ: Работаем через Московский API шлюз ---
+    let api_url = "https://visheramoscowdb.com";
+    let db_manager = Arc::new(DatabaseManager::new(api_url).await?);
+    // ------------------------------------------------------------
+
     let auth_manager = Arc::new(AuthManager::new(db_manager.clone()));
     let vishera_manager = Arc::new(Mutex::new(VisheraManager::new(singbox_path)));
 
     state::init_states(vishera_manager, auth_manager, db_manager);
-    log::info!("Backend initialized successfully");
+    log::info!("Backend initialized successfully (API Mode)");
     Ok(())
 }
 
-// --- API Logic ---
+// --- API Logic Wrappers ---
 
 pub async fn auto_configure_dns() -> Result<DnsScanResult, VisheraError> {
     let tester = services::dns::DnsTester::new();
@@ -296,66 +301,39 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
     }
 
     // 3. Merge Manual Custom Inputs
-    // Note: req.custom_process_names are direct Exe names manually typed by user
     if !req.custom_process_names.is_empty() {
         matched_process_names.extend(req.custom_process_names);
     }
-    // req.domains are manually typed specific domains
     if !req.domains.is_empty() {
         matched_domains.extend(req.domains);
     }
-    // req.ip_cidrs
     if !req.ip_cidrs.is_empty() {
         matched_ip_cidrs.extend(req.ip_cidrs);
     }
 
-    // 4. Build Rules Vector
+    // 4. Build Rules Vector (Sing-box format)
     let mut rules = Vec::new();
 
-    // 4.1. Rule: Process Names
     if !matched_process_names.is_empty() {
-        rules.push(json!({
-            "process_name": matched_process_names,
-            "outbound": "proxy"
-        }));
+        rules.push(json!({ "process_name": matched_process_names, "outbound": "proxy" }));
     }
-
-    // 4.2. Rule: Domains (exact match)
     if !matched_domains.is_empty() {
-        rules.push(json!({
-            "domain": matched_domains,
-            "outbound": "proxy"
-        }));
+        rules.push(json!({ "domain": matched_domains, "outbound": "proxy" }));
     }
-
-    // 4.3. Rule: Domain Suffixes (critical for Instagram etc.)
     if !matched_suffixes.is_empty() {
-        rules.push(json!({
-            "domain_suffix": matched_suffixes,
-            "outbound": "proxy"
-        }));
+        rules.push(json!({ "domain_suffix": matched_suffixes, "outbound": "proxy" }));
     }
-
-    // 4.4. Rule: Domain Keywords (critical for loose matching)
     if !matched_keywords.is_empty() {
-        rules.push(json!({
-            "domain_keyword": matched_keywords,
-            "outbound": "proxy"
-        }));
+        rules.push(json!({ "domain_keyword": matched_keywords, "outbound": "proxy" }));
     }
-
-    // 4.5. Rule: IP CIDRs
     if !matched_ip_cidrs.is_empty() {
-        rules.push(json!({
-            "ip_cidr": matched_ip_cidrs,
-            "outbound": "proxy"
-        }));
+        rules.push(json!({ "ip_cidr": matched_ip_cidrs, "outbound": "proxy" }));
     }
 
     // 5. Write Final JSON
     let output_json = json!({
         "route_rules": rules,
-        "final_outbound": "direct" // Anything not matched above goes Direct
+        "final_outbound": "direct"
     });
 
     if let Err(e) = fs::write(&target_path, serde_json::to_string_pretty(&output_json)?) {
@@ -402,6 +380,14 @@ pub async fn quick_disconnect() -> Result<VisheraStatus, VisheraError> {
 }
 
 pub fn run() {
+    // Setup Logger (default to Info if not set)
+    if std::env::var("RUST_LOG").is_err() {
+        std::env::set_var("RUST_LOG", "info");
+    }
+    env_logger::init();
+
+    log::info!("🚀 Starting Vishera Tauri Application...");
+
     tauri::Builder::default()
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_process::init())
@@ -410,8 +396,8 @@ pub fn run() {
         .setup(|_app| {
             tauri::async_runtime::block_on(async {
                 match init_vishera_backend().await {
-                    Ok(_) => log::info!("Vishera backend ready"),
-                    Err(e) => log::error!("Backend init failed: {}", e),
+                    Ok(_) => log::info!("✅ Vishera backend initialized and ready"),
+                    Err(e) => log::error!("❌ Backend init failed: {}", e),
                 }
             });
             Ok(())
