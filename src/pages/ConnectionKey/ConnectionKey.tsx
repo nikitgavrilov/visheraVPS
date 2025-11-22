@@ -1,35 +1,40 @@
 // C:\Projects\current\Vishera\src\pages\ConnectionKey\ConnectionKey.tsx
 
 import React from "react"
-import { useNavigate } from "react-router-dom"
+// Импорт useNavigate не обязателен, так как навигация теперь внутри хука useConnectionKey,
+// но можно оставить, если используется где-то еще
 import { useTranslation } from "react-i18next"
 import styles from "./ConnectionKey.module.scss"
 import Navigation from "../../components/UI/Navigation/Navigation"
-import InputKey from "../../components/parts/connection-key/InputKey/InputKey" // Убедитесь, что путь верен
+import InputKey from "../../components/parts/connection-key/InputKey/InputKey"
 import { useConnectionKey } from "../../hooks/useConnectionKey"
 
 const ConnectionKey: React.FC = () => {
   const { t } = useTranslation()
-  const navigate = useNavigate()
 
-  const { tempKey, error, isLoading, isLoggingOut, handleLogin, handleKeyChange } =
-    useConnectionKey()
+  const {
+    tempKey,
+    error,
+    isLoading,
+    isLoggingOut,
+    isAuthenticated,
+    handleLogin,
+    handleLogout,
+    handleKeyChange,
+  } = useConnectionKey()
 
-  const onDone = () => {
-    navigate("/settings")
+  // Функция попытки входа
+  const attemptLogin = () => {
+    if (isLoading || isLoggingOut) return
+    // Эта функция теперь сама валидирует, сохраняет и делает редирект на Home
+    handleLogin()
   }
 
-  // Обработчик для передачи в InputKey (сработает при нажатии Enter)
-  const attemptLogin = async () => {
-    if (isLoading) return
-
-    // Ждем результата выполнения
-    const success = await handleLogin()
-
-    // Если логин успешен - редиректим
-    if (success) {
-      navigate("/")
-    }
+  // --- ИЗМЕНЕНИЕ ЗДЕСЬ ---
+  // Раньше здесь был просто navigate("/settings")
+  // Теперь мы вызываем ту же логику верификации
+  const onDone = () => {
+    attemptLogin()
   }
 
   return (
@@ -37,21 +42,30 @@ const ConnectionKey: React.FC = () => {
       <Navigation
         title={t("connectionKey")}
         onDone={onDone}
+        // --- ВАЖНО ---
+        // Блокируем кнопку "Готово" (спиннер вместо стрелочки), если идет загрузка
+        disabled={isLoading || isLoggingOut}
       />
-      {/* 
-         Сохраняем оригинальную верстку: 
-         убраны ButtonBorder и NextButton, которые я добавлял ранее.
-         Оставлен только div с классом content и инпутом.
-      */}
       <div className={styles.content}>
         <InputKey
           value={tempKey}
           onChange={handleKeyChange}
           error={error ? t(error) : ""}
           disabled={isLoading || isLoggingOut}
-          // Передаем функцию для обработки нажатия Enter
-          onSubmit={attemptLogin}
+          onSubmit={attemptLogin} // Это обрабатывает нажатие Enter
         />
+
+        {isAuthenticated && (
+          <div className={styles.logoutSection}>
+            <button
+              className={styles.logoutButton}
+              onClick={handleLogout}
+              disabled={isLoggingOut || isLoading}
+            >
+              {isLoggingOut ? "..." : t("logout")}
+            </button>
+          </div>
+        )}
       </div>
     </main>
   )
