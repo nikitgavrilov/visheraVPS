@@ -57,6 +57,7 @@ i18n.use(initReactI18next).init({
         // lock screen key
         enterKey: "Please enter your key:",
         skip: "skip this...",
+        sendKey: "Send Key",
         // lock screen key
       },
     },
@@ -102,6 +103,7 @@ i18n.use(initReactI18next).init({
         // lock screen key
         enterKey: "Введите ваш ключ:",
         skip: "Пропустить...",
+        sendKey: "Отправить ключ",
         // lock screen key
       },
     },
