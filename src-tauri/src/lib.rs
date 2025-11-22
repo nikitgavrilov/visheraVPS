@@ -393,6 +393,9 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_opener::init())
+        // === ПОДКЛЮЧАЕМ UPDATER ===
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        // ==========================
         .setup(|_app| {
             tauri::async_runtime::block_on(async {
                 match init_vishera_backend().await {

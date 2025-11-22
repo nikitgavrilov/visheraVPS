@@ -10,6 +10,7 @@ import { useAuth } from "../hooks/tauri/useAuth"
 import { useSubscriptionInfo } from "../hooks/tauri/useSubscriptionInfo"
 import PageTransition from "../components/UI/PageTransition/PageTransition"
 import PowerIcon from "../icons/general/PowerIcon" // Импортируем иконку для сплэш-скрина
+import { useAppUpdater } from "../hooks/useAppUpdater" // <-- Импорт хука обновлений
 
 const Home = lazy(() => import("./../pages/Home/Home"))
 const Settings = lazy(() => import("./../pages/Settings/Settings"))
@@ -20,6 +21,10 @@ const RoutesApp: React.FC = () => {
   useThemeClass()
   const navigate = useNavigate()
   const location = useLocation()
+
+  // <-- Инициализация системы проверки обновлений
+  // Хук автоматически проверит версию при монтировании компонента
+  useAppUpdater()
 
   const { isAuthenticated, loading: authLoading, initialized: authInitialized } = useAuth()
   const { isExpired, loading: subLoading } = useSubscriptionInfo()

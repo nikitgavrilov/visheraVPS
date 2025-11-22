@@ -63,6 +63,12 @@
       "allowOsType": true,
       "allowFamily": true,
       "allowArch": true
+    },
+    "updater": {
+      "endpoints": [
+        "https://github.com/nikitgavrilov/Vishera/releases/latest/download/latest.json"
+      ],
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEJBMzQyNDVERkE0NTk0OTkKUldTWmxFWDZYU1EwdW5SU211T1I4K1AzWCtwMEF3dzNTNFM5eERQSVh5NFUybFVybC9nNzJDOVoK"
     }
   }
 }

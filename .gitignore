@@ -26,3 +26,4 @@ dist-ssr
 src-tauri/dns_scan_cache
 .env
 *.env
+vishera.key

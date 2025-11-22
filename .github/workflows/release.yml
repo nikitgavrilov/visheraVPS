@@ -1,0 +1,48 @@
+name: Release App
+
+permissions:
+  contents: write
+
+on:
+  push:
+    tags:
+      - 'v*' # Скрипт сработает, только если тег начинается с "v", например v1.0.0
+
+jobs:
+  publish-tauri:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: 'windows-latest' # Собираем на Windows
+            args: ''
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: setup node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: install frontend dependencies
+        run: npm install # или yarn install, если используешь yarn
+
+      - name: Build the app and create release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # Этот токен GitHub дает сам
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_KEY_PASSWORD }}
+        with:
+          tagName: v__VERSION__ # Автоматически подставит версию из tauri.conf.json
+          releaseName: "Vishera v__VERSION__"
+          body: "Automatic release via GitHub Actions"
+          draft: false
+          prerelease: false
