@@ -85,7 +85,6 @@ export const useHomeConnection = () => {
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
           console.log(`🔄 Connection attempt ${attempt}/${maxRetries}`)
-          // Ждем чуть-чуть перед каждым подключением, чтобы система "отдышалась"
           if (attempt > 1) await new Promise(r => setTimeout(r, 2000))
 
           const result = await connect(uri, mode)
@@ -134,17 +133,17 @@ export const useHomeConnection = () => {
             console.warn("⚠️ Disconnect warning:", e)
           }
 
-          // ВАЖНО: Большая пауза для освобождения DNS и портов
-          console.log("⏳ Waiting for network release (3s)...")
-          await new Promise(r => setTimeout(r, 3000))
+          // ПАУЗА УМЕНЬШЕНА до 0.5с, т.к. бэкенд делает очистку сам
+          console.log("⏳ Waiting for UI sync (0.5s)...")
+          await new Promise(r => setTimeout(r, 500))
         }
 
         // 4. Генерация конфига
         if (actualMode === "custom") {
           console.log("⚙️ Generating custom rules...")
           await generateCustomRuleConfig()
-          console.log("⏳ Waiting for filesystem (1s)...")
-          await new Promise(r => setTimeout(r, 1000))
+          console.log("⏳ Waiting for filesystem (0.5s)...")
+          await new Promise(r => setTimeout(r, 500))
         }
 
         // 5. Подключение
@@ -177,59 +176,46 @@ export const useHomeConnection = () => {
 
   // --- UNIFIED EFFECT: WATCH EVERYTHING ---
   useEffect(() => {
-    // Флаг монтирования нужен, чтобы отсечь первый рендер
-    // НО: если мы вернулись со страницы настроек с флагом needsReconnect, мы ДОЛЖНЫ сработать
     const isMount = !isMountedRef.current
 
-    // Проверка изменений
     const serverChanged = selectedServerId !== prevServerIdRef.current
     const regimeChanged = currentRegime !== prevRegimeRef.current
     const rulesChanged = customRuleState.needsReconnect
 
-    // Обновляем рефы сразу
     if (isMount) {
       isMountedRef.current = true
       prevServerIdRef.current = selectedServerId
       prevRegimeRef.current = currentRegime
     }
 
-    // Глобальные условия: не заняты, не в процессе
     if (isConnecting || isReconnecting || operationLockRef.current) {
       return
     }
 
-    // --- ЛОГИКА ПРИНЯТИЯ РЕШЕНИЙ ---
-
-    // Сценарий 1: Обновление правил (Высший приоритет)
-    // Сработает даже при монтировании (возврат на Home)
+    // Сценарий 1: Обновление правил
     if (rulesChanged) {
-      // Если мы подключены ИЛИ только что вернулись на страницу
       if (status?.connected) {
-        dispatch(clearReconnectFlag()) // Сбрасываем флаг СРАЗУ
+        dispatch(clearReconnectFlag()) 
         performForceReconnect("Custom Rules Update")
         return
       } else {
-        // Если не подключены, просто сбрасываем флаг
         dispatch(clearReconnectFlag())
-        // И обновляем рефы изменений, чтобы не сработал Scenario 2
         prevServerIdRef.current = selectedServerId
         prevRegimeRef.current = currentRegime
         return
       }
     }
 
-    // Сценарий 2: Смена настроек на лету (Только если подключены и не первый рендер)
+    // Сценарий 2: Смена настроек на лету
     if (!isMount && status?.connected) {
       if (serverChanged || regimeChanged) {
         performForceReconnect("Settings Changed")
       }
     }
 
-    // Обновляем рефы на случай, если реконнект не был вызван
     prevServerIdRef.current = selectedServerId
     prevRegimeRef.current = currentRegime
   }, [
-    // Зависимости
     selectedServerId,
     currentRegime,
     customRuleState.needsReconnect,

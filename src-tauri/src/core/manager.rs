@@ -1,11 +1,14 @@
+// src/core/manager.rs
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
-use tokio::sync::Mutex;
+use std::time::Duration;
+use sysinfo::System;
+use tokio::sync::{Mutex, RwLock};
 
 use crate::core::config::RoutingMode;
-use crate::core::process::SingBoxProcess;
 use crate::core::config::VisheraConfig;
+use crate::core::process::SingBoxProcess;
 use crate::error::VisheraError;
 use crate::utils::constants::TUN_INTERFACE;
 
@@ -30,57 +33,35 @@ pub struct VisheraStatus {
 
 impl From<ConnectionState> for VisheraStatus {
     fn from(state: ConnectionState) -> Self {
-        match &state {
-            ConnectionState::Connected { pid, interface } => VisheraStatus {
-                running: true,
-                pid: Some(*pid),
-                connected: true,
-                interface: Some(interface.clone()),
-                diagnostics: None,
-                state,
-            },
-            ConnectionState::Connecting => VisheraStatus {
-                running: false,
-                pid: None,
-                connected: false,
-                interface: None,
-                diagnostics: Some("Connecting in progress".to_string()),
-                state,
-            },
-            ConnectionState::Disconnecting => VisheraStatus {
-                running: false,
-                pid: None,
-                connected: false,
-                interface: None,
-                diagnostics: Some("Disconnecting in progress".to_string()),
-                state,
-            },
-            ConnectionState::Disconnected => VisheraStatus {
-                running: false,
-                pid: None,
-                connected: false,
-                interface: None,
-                diagnostics: None,
-                state,
-            },
-            ConnectionState::Error(msg) => VisheraStatus {
-                running: false,
-                pid: None,
-                connected: false,
-                interface: None,
-                diagnostics: Some(msg.clone()),
-                state,
-            },
+        // Исправление ошибки заимствования:
+        // Мы извлекаем мета-данные, не потребляя переменную state сразу
+        let (connected, running, pid, interface, diagnostics) = match &state {
+            ConnectionState::Connected { pid, interface } => {
+                (true, true, Some(*pid), Some(interface.clone()), None)
+            }
+            ConnectionState::Connecting => {
+                (false, false, None, None, Some("Connecting...".to_string()))
+            }
+            ConnectionState::Disconnecting => (
+                false,
+                false,
+                None,
+                None,
+                Some("Disconnecting...".to_string()),
+            ),
+            ConnectionState::Error(msg) => (false, false, None, None, Some(msg.clone())),
+            ConnectionState::Disconnected => (false, false, None, None, None),
+        };
+
+        VisheraStatus {
+            running,
+            pid,
+            connected,
+            interface,
+            diagnostics,
+            state, // Теперь безопасно передаем владение state в структуру
         }
     }
-}
-
-#[derive(Debug)]
-pub struct VisheraManager {
-    process: Arc<Mutex<Option<SingBoxProcess>>>,
-    singbox_path: PathBuf,
-    state: Arc<Mutex<ConnectionState>>,
-    performance_metrics: Arc<PerformanceMetrics>,
 }
 
 #[derive(Debug)]
@@ -100,22 +81,18 @@ impl PerformanceMetrics {
             total_uptime: std::sync::atomic::AtomicU64::new(0),
         }
     }
-
     fn record_connection_attempt(&self) {
         self.connection_attempts
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
-
     fn record_successful_connection(&self) {
         self.successful_connections
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
-
     fn record_failed_connection(&self) {
         self.failed_connections
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
-
     fn get_stats(&self) -> ConnectionStats {
         ConnectionStats {
             attempts: self
@@ -140,12 +117,19 @@ pub struct ConnectionStats {
     pub uptime: u64,
 }
 
+pub struct VisheraManager {
+    active_process: Arc<Mutex<Option<SingBoxProcess>>>,
+    singbox_path: PathBuf,
+    state: Arc<RwLock<ConnectionState>>,
+    performance_metrics: Arc<PerformanceMetrics>,
+}
+
 impl VisheraManager {
     pub fn new(singbox_path: PathBuf) -> Self {
         Self {
-            process: Arc::new(Mutex::new(None)),
+            active_process: Arc::new(Mutex::new(None)),
             singbox_path,
-            state: Arc::new(Mutex::new(ConnectionState::Disconnected)),
+            state: Arc::new(RwLock::new(ConnectionState::Disconnected)),
             performance_metrics: Arc::new(PerformanceMetrics::new()),
         }
     }
@@ -161,182 +145,167 @@ impl VisheraManager {
     ) -> Result<VisheraStatus, VisheraError> {
         self.performance_metrics.record_connection_attempt();
 
+        // 1. State update
         {
-            let mut state_guard = self.state.lock().await;
-            *state_guard = ConnectionState::Connecting;
+            let mut w = self.state.write().await;
+            *w = ConnectionState::Connecting;
         }
 
-        // Сначала безопасно остановим существующий процесс
-        self.stop().await?;
+        // 2. Atomic Stop & Cleanup
+        self.stop_internal().await;
+        self.nuke_zombies().await;
 
-        let mut guard = self.process.lock().await;
-
-        log::info!("🚀 Starting Vishera with routing mode: {:?}", mode);
-        config.set_routing_mode(mode);
-
-        let config_json = config.to_singbox_config().await?;
-
-        // Сохраняем конфиг для отладки
-        if let Err(e) = std::fs::write(crate::get_app_data_file("debug_config.json")?, &config_json)
-        {
-            log::warn!("Failed to save debug config: {}", e);
-        }
-
-        log::debug!("Spawning sing-box process from: {:?}", self.singbox_path);
-
+        // 3. Validation
         if !self.singbox_path.exists() {
-            log::error!("Sing-box executable not found at: {:?}", self.singbox_path);
-            let mut state_guard = self.state.lock().await;
-            *state_guard = ConnectionState::Error("Sing-box executable not found".to_string());
+            self.set_error("Binary not found").await;
             self.performance_metrics.record_failed_connection();
             return Err(VisheraError::SingBoxNotFound);
         }
 
-        let process = match SingBoxProcess::spawn(&config_json, &self.singbox_path).await {
-            Ok(process) => {
-                // Ждем, пока процесс сообщит о готовности
-                if let Err(e) = process.wait_until_ready().await {
-                    log::error!("Sing-box failed to become ready: {}", e);
-                    let mut state_guard = self.state.lock().await;
-                    *state_guard = ConnectionState::Error(format!("Failed to become ready: {}", e));
-                    self.performance_metrics.record_failed_connection();
-                    return Err(e);
-                }
-
-                self.performance_metrics.record_successful_connection();
-                process
-            }
+        log::info!("🚀 Starting mode: {:?}", mode);
+        config.set_routing_mode(mode);
+        let json = match config.to_singbox_config().await {
+            Ok(j) => j,
             Err(e) => {
-                log::error!("Failed to spawn sing-box process: {}", e);
-                let mut state_guard = self.state.lock().await;
-                *state_guard = ConnectionState::Error(format!("Failed to start process: {}", e));
+                self.set_error(&e.to_string()).await;
                 self.performance_metrics.record_failed_connection();
                 return Err(e);
             }
         };
 
-        let pid = process.id().unwrap_or(0);
+        // 4. Single spawn attempt with hard checks
+        match SingBoxProcess::spawn(&json, &self.singbox_path).await {
+            Ok(process) => {
+                let pid = process.pid;
+                log::info!("✅ Connected successfully! PID: {}", pid);
+                self.performance_metrics.record_successful_connection();
 
-        // Проверяем, что процесс действительно работает
-        if !process.is_running().await {
-            log::error!("Process stopped immediately after startup");
-            let mut state_guard = self.state.lock().await;
-            *state_guard = ConnectionState::Error("Process failed to stay running".to_string());
-            self.performance_metrics.record_failed_connection();
-            return Err(VisheraError::ProcessError(
-                "Process failed to stay running".to_string(),
-            ));
+                let mut proc_guard = self.active_process.lock().await;
+                *proc_guard = Some(process);
+
+                let new_state = ConnectionState::Connected {
+                    pid,
+                    interface: TUN_INTERFACE.to_string(),
+                };
+
+                let mut w = self.state.write().await;
+                *w = new_state.clone();
+
+                return Ok(new_state.into());
+            }
+            Err(e) => {
+                log::error!("❌ Start failed: {}", e);
+                self.performance_metrics.record_failed_connection();
+                self.nuke_zombies().await;
+                self.set_error(&e.to_string()).await;
+                return Err(e);
+            }
         }
-
-        {
-            let mut state_guard = self.state.lock().await;
-            *state_guard = ConnectionState::Connected {
-                pid,
-                interface: TUN_INTERFACE.to_string(),
-            };
-        }
-
-        *guard = Some(process);
-
-        log::info!("✅ Vishera started successfully with PID: {}", pid);
-
-        let state_guard = self.state.lock().await;
-        Ok(state_guard.clone().into())
     }
 
     pub async fn stop(&self) -> Result<VisheraStatus, VisheraError> {
+        self.stop_internal().await;
+        self.nuke_zombies().await;
+        Ok(self.status().await)
+    }
+
+    async fn stop_internal(&self) {
         {
-            let mut state_guard = self.state.lock().await;
-            if let ConnectionState::Connected { .. } = *state_guard {
-                *state_guard = ConnectionState::Disconnecting;
+            let mut w = self.state.write().await;
+            if let ConnectionState::Disconnected = *w {
             } else {
-                return Ok(state_guard.clone().into());
+                *w = ConnectionState::Disconnecting;
             }
         }
 
-        let mut guard = self.process.lock().await;
-
-        match guard.take() {
-            Some(mut process) => {
-                log::info!("Stopping sing-box process...");
-
-                if let Err(e) = process.safe_shutdown().await {
-                    log::warn!("Safe shutdown failed, forcing kill: {}", e);
-                    process.kill().await?;
-                }
-
-                // Не нужно искусственное ожидание - процесс должен быстро завершиться
-                // Если процесс не завершился, kill_with_system_tools позаботится об этом
-
-                {
-                    let mut state_guard = self.state.lock().await;
-                    *state_guard = ConnectionState::Disconnected;
-                }
-
-                Ok(ConnectionState::Disconnected.into())
-            }
-            None => {
-                log::warn!("No running process found to stop");
-                let mut state_guard = self.state.lock().await;
-                *state_guard = ConnectionState::Disconnected;
-                Err(VisheraError::NotRunning)
-            }
+        let mut proc_guard = self.active_process.lock().await;
+        if let Some(proc) = proc_guard.take() {
+            proc.stop().await;
         }
+
+        let mut w = self.state.write().await;
+        *w = ConnectionState::Disconnected;
+    }
+
+    async fn nuke_zombies(&self) {
+        let binary_name = if cfg!(windows) {
+            "sing-box.exe"
+        } else {
+            "sing-box"
+        };
+
+        let zombies_exist = tokio::task::spawn_blocking(move || {
+            let mut sys = System::new_all();
+            sys.refresh_processes();
+            let mut count = 0;
+            for (pid, process) in sys.processes() {
+                if process.name().to_lowercase() == binary_name {
+                    log::warn!("🧟 Found zombie PID {}. Terminating.", pid);
+                    process.kill();
+                    count += 1;
+                }
+            }
+            if count > 0 && cfg!(windows) {
+                let _ = std::process::Command::new("taskkill")
+                    .arg("/F")
+                    .arg("/IM")
+                    .arg(binary_name)
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .status();
+            }
+            count > 0
+        })
+        .await
+        .unwrap_or(false);
+
+        if zombies_exist {
+            log::info!("⏳ Cleaned zombies, waiting 500ms...");
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    }
+
+    async fn set_error(&self, msg: &str) {
+        let mut w = self.state.write().await;
+        *w = ConnectionState::Error(msg.to_string());
     }
 
     pub async fn status(&self) -> VisheraStatus {
-        let state_clone = {
-            let state_guard = self.state.lock().await;
-            state_guard.clone()
+        let alive = {
+            let proc_guard = self.active_process.lock().await;
+            if let Some(p) = proc_guard.as_ref() {
+                p.is_alive().await
+            } else {
+                false
+            }
         };
 
-        match &state_clone {
-            ConnectionState::Connected {
-                pid: _,
-                interface: _,
-            } => {
-                let guard = self.process.lock().await;
+        let state = self.state.read().await.clone();
 
-                let running = if let Some(process) = guard.as_ref() {
-                    process.is_running().await
-                } else {
-                    false
-                };
-
-                if !running {
-                    let mut state_guard = self.state.lock().await;
-                    *state_guard = ConnectionState::Error("Process not running".to_string());
-                    return state_guard.clone().into();
+        if let ConnectionState::Connected { .. } = state {
+            if !alive {
+                log::warn!("⚠️ Process died unexpectedly");
+                let err_st = ConnectionState::Error("Process crashed".into());
+                {
+                    let mut w = self.state.write().await;
+                    *w = err_st.clone();
                 }
-
-                state_clone.into()
+                return err_st.into();
             }
-            _ => state_clone.into(),
         }
+
+        state.into()
     }
 
     pub async fn get_state(&self) -> ConnectionState {
-        let state_guard = self.state.lock().await;
-        state_guard.clone()
+        self.state.read().await.clone()
     }
-
     pub async fn get_performance_stats(&self) -> ConnectionStats {
         self.performance_metrics.get_stats()
     }
-
     pub async fn force_cleanup(&self) -> Result<(), VisheraError> {
-        log::info!("Performing force cleanup...");
-
-        let mut guard = self.process.lock().await;
-        if let Some(mut process) = guard.take() {
-            log::warn!("Force killing process...");
-            process.kill().await?;
-        }
-
-        let mut state_guard = self.state.lock().await;
-        *state_guard = ConnectionState::Disconnected;
-
-        log::info!("Force cleanup completed");
+        self.stop_internal().await;
+        self.nuke_zombies().await;
         Ok(())
     }
 }
