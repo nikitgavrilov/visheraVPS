@@ -45,9 +45,6 @@ export const useServers = (): UseServersReturn => {
   const { locations, loading: locationsLoading, error: locationsError } = useAvailableLocations()
   const { user, isAuthenticated } = useAuth()
 
-  // Получаем состояние только для чтения (если понадобится в будущем),
-  // dispatch убрали так как он не использовался
-
   const servers = useMemo((): IServer[] => {
     if (!isAuthenticated || !user?.servers || locations.length === 0) {
       return []
