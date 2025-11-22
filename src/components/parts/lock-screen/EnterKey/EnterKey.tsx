@@ -1,6 +1,6 @@
 // C:\Projects\current\Vishera\src\components\parts\lock-screen\EnterKey\EnterKey.tsx
 
-import React, { useCallback, useState } from "react"
+import React from "react"
 import { useNavigate } from "react-router-dom"
 import { useTranslation } from "react-i18next"
 // Убедитесь, что путь до хука правильный, либо используйте путь до ../../../../hooks/useConnectionKey

@@ -1,6 +1,5 @@
 // src/hooks/useServers.tsx
 import React, { useMemo } from "react"
-import { useAppSelector } from "../store/hooks"
 import { useAvailableLocations } from "./tauri/useAvailableLocations"
 import { useAuth } from "./tauri/useAuth"
 import { IServer } from "../types/IServer"
@@ -45,10 +44,6 @@ export const useServers = (): UseServersReturn => {
   // Исправлены пути импортов, теперь TypeScript корректно увидит типы возвращаемых данных
   const { locations, loading: locationsLoading, error: locationsError } = useAvailableLocations()
   const { user, isAuthenticated } = useAuth()
-
-  // Получаем состояние только для чтения (если понадобится в будущем),
-  // dispatch убрали так как он не использовался
-  const _reduxSelectedId = useAppSelector(state => state.servers.selectedServerId)
 
   const servers = useMemo((): IServer[] => {
     if (!isAuthenticated || !user?.servers || locations.length === 0) {
