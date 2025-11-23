@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Vishera",
-  "version": "0.2.0", 
+  "version": "2.2.2", 
   "identifier": "com.nikita.vishera",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -68,7 +68,7 @@
       "endpoints": [
         "https://github.com/nikitgavrilov/Vishera/releases/latest/download/latest.json"
       ],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYwQ0M2MzY4N0VBMEI4MQpSV1NCQytxSE5zWU1EL0lnbEpGZStvV0FnYURSaytCL1NZQ0RUTnJhWGlwZWgzSVcwL1ZGYlRJRwo="
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDY1MzEzOUZFMjNFMDI0OTkKUldTWkpPQWovamt4WlVQUTZLaVRtUkJha3IzVWhuQ01HRnVZRk5aQmEvWjJZVW5DWk1qMFd2cXoK"
     }
   }
 }
