@@ -1,6 +1,8 @@
 !include MUI2.nsh
 !include x64.nsh
 !include LogicLib.nsh
+; !!! ВАЖНОЕ ИЗМЕНЕНИЕ: Добавляем стандартную библиотеку версий
+!include WinVer.nsh
 
 !define APP_NAME "Vishera"
 !define COMPANY_NAME "Nikita"
@@ -9,15 +11,9 @@ Name "${APP_NAME}"
 InstallDir "$PROGRAMFILES64\${APP_NAME}"
 RequestExecutionLevel admin
 
-; === ВАЖНОЕ ИЗМЕНЕНИЕ 1: УДАЛЕН OutFile ===
-; Мы удалили строку OutFile "${APP_NAME}-setup.exe"
-; Теперь Tauri сам задаст имя файла и положит его туда, где сможет его ПОДПИСАТЬ.
-
 Var TempDependenciesDir
 
 !insertmacro MUI_PAGE_WELCOME
-; Лицензию можно вернуть, если настроить путь, пока уберем чтобы не крашило
-; !insertmacro MUI_PAGE_LICENSE "..\..\LICENSE" 
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
@@ -31,10 +27,8 @@ Function .onInit
         Abort
     ${EndIf}
     
-    GetVersion::WindowsVersion
-    Pop $R0
-    StrCpy $R1 $R0 2
-    ${If} $R1 < 10
+    ; !!! ИЗМЕНЕНИЕ: Используем встроенный макрос вместо внешнего плагина GetVersion
+    ${IfNot} ${AtLeastWin10}
         MessageBox MB_OK|MB_ICONSTOP "❌ Windows 10 or newer required."
         Abort
     ${EndIf}
@@ -61,24 +55,19 @@ Section "Main Application" SEC01
     CreateDirectory "$INSTDIR\config"
     CreateDirectory "$INSTDIR\configs"
     
-    ; === ВАЖНОЕ ИЗМЕНЕНИЕ 2: ПУТЬ К ГЛАВНОМУ EXE ===
-    ; Сборка идет в src-tauri/target/release/bundle/nsis
-    ; Сам exe лежит в src-tauri/target/release
-    ; Путь наверх: bundle -> release -> exe
     DetailPrint "📦 Installing Application..."
+    ; Tauri exe
     File "..\..\vishera.exe"
-    
-    ; === ВАЖНОЕ ИЗМЕНЕНИЕ 3: ПУТИ К РЕСУРСАМ ===
-    ; Путь наверх до src-tauri: bundle -> release -> target -> src-tauri
-    ; Итого 4 уровня вверх
     
     DetailPrint "📄 Copying configs..."
     SetOutPath "$INSTDIR\configs"
+    ; Путь на 4 уровня вверх к configs
     File "..\..\..\..\configs\custom_routing_ru.json"
     File "..\..\..\..\configs\process_routing.json"
     
     DetailPrint "🔧 Copying network components..."
     SetOutPath "$INSTDIR\resources"
+    ; Путь на 4 уровня вверх к resources
     File "..\..\..\..\resources\sing-box.exe"
     File "..\..\..\..\resources\wintun.dll"
     
@@ -91,23 +80,18 @@ Section "Main Application" SEC01
     
     SetOutPath "$INSTDIR"
 
-    ; Shortcuts
     CreateDirectory "$SMPROGRAMS\${APP_NAME}"
     CreateShortCut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\vishera.exe"
     CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\vishera.exe"
     CreateShortCut "$SMPROGRAMS\${APP_NAME}\Uninstall.lnk" "$INSTDIR\uninstall.exe"
     
-    ; Dependencies
     Call InstallDependencies
     
-    ; Post Install
     DetailPrint "⚡ Setup..."
     ExecWait '"$INSTDIR\resources\scripts\post_install.bat"'
     
-    ; Registry
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_NAME}" "$INSTDIR\vishera.exe --minimized"
     
-    ; Uninstaller Registry
     WriteRegStr HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" "DisplayName" "${APP_NAME}"
     WriteRegStr HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" "UninstallString" '"$INSTDIR\uninstall.exe"'
     WriteRegStr HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" "DisplayIcon" "$INSTDIR\vishera.exe,0"
