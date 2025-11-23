@@ -17,7 +17,7 @@ jobs:
       matrix:
         include:
           - platform: "windows-latest"
-            args: ""
+            args: "--verbose" # <-- ЭТО ПОКАЖЕТ, ПОЧЕМУ ОН НЕ ПОДПИСЫВАЕТ
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -34,14 +34,24 @@ jobs:
       - name: install frontend dependencies
         run: npm install
 
+      # ШАГ-ДРОБОВИК: Передаем секрет во все возможные переменные,
+      # которые когда-либо использовал Tauri (v1, v2, beta).
       - name: Build the app and create release
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Секрет ключа кладем в переменную ключа
+
+          # === ПЕРЕДАЕМ ПРИВАТНЫЙ КЛЮЧ ВО ВСЕ ДЫРКИ ===
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          # А ВОТ ТУТ ИСПРАВЛЕНИЕ: Добавили слово PRIVATE в название переменной
+          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+
+          # === ПЕРЕДАЕМ ПАРОЛЬ ВО ВСЕ ДЫРКИ ===
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_KEY_PASSWORD }}
+          TAURI_SIGNING_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_KEY_PASSWORD }}
+          TAURI_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_KEY_PASSWORD }}
+          TAURI_PASSWORD: ${{ secrets.TAURI_SIGNING_KEY_PASSWORD }}
+
         with:
           tagName: v__VERSION__
           releaseName: "Vishera v__VERSION__"
