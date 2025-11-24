@@ -14,6 +14,7 @@
       {
         "title": "Vishera",
         "resizable": false,
+        "maximizable": false,
         "width": 390,
         "height": 750,
         "fullscreen": false,
@@ -35,11 +36,7 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": [
-      "resources/**/*",
-      "configs/*",
-      "resources/wintun.dll"
-    ],
+    "resources": ["resources/**/*", "configs/*", "resources/wintun.dll"],
     "windows": {
       "webviewInstallMode": {
         "type": "offlineInstaller"
