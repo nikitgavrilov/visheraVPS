@@ -3,6 +3,9 @@
 import React, { useState, useEffect, useCallback } from "react"
 import { useNavigate } from "react-router-dom"
 import { useTranslation } from "react-i18next"
+// --- ИМПОРТ СТИЛЕЙ ---
+import styles from "./RuleSettings.module.scss"
+// ---------------------
 import Navigation from "../../components/UI/Navigation/Navigation"
 import CustomRule from "../../components/parts/rule-settings/CustomRule/CustomRule"
 import {
@@ -26,17 +29,14 @@ const RuleSettings: React.FC = () => {
   const { t } = useTranslation()
   const dispatch = useAppDispatch()
 
-  // Добавляем проверку подписки
   const { isExpired, loading: subLoading } = useSubscriptionInfo()
 
-  // Если подписка истекла, выкидываем обратно или на Home
   useEffect(() => {
     if (!subLoading && isExpired) {
       navigate("/")
     }
   }, [isExpired, subLoading, navigate])
 
-  // Загрузка данных
   useEffect(() => {
     const loadSavedData = () => {
       try {
@@ -93,7 +93,6 @@ const RuleSettings: React.FC = () => {
       const processesToSave = tempProcesses.map(({ id, isEnabled }) => ({ id, isEnabled }))
       localStorage.setItem(CUSTOM_RULE_STORAGE_KEYS.PROCESSES, JSON.stringify(processesToSave))
 
-      // Устанавливаем флаг для реконнекта
       dispatch(setCustomRuleUpdated(Date.now()))
 
       navigate("/")
@@ -102,23 +101,28 @@ const RuleSettings: React.FC = () => {
     }
   }, [tempData, tempProcesses, tempIsRuleConfigurationActive, navigate, dispatch])
 
-  // Если идет проверка подписки, можно показать спиннер или null
   if (subLoading) return null
 
   return (
-    <main>
+    // Применяем класс main
+    <main className={styles.main}>
+      {/* Навигация остается сверху, фиксированной высоты (в потоке flex) */}
       <Navigation
         title={t("routingSettings")}
         onDone={handleDone}
       />
-      <CustomRule
-        data={tempData}
-        onDataChange={setTempData}
-        processes={tempProcesses}
-        onProcessesChange={setTempProcesses}
-        isRuleConfigurationActive={tempIsRuleConfigurationActive}
-        onRuleConfigurationActiveChange={setTempIsRuleConfigurationActive}
-      />
+
+      {/* Контейнер с прокруткой занимает всё оставшееся место */}
+      <div className={styles.scrollContainer}>
+        <CustomRule
+          data={tempData}
+          onDataChange={setTempData}
+          processes={tempProcesses}
+          onProcessesChange={setTempProcesses}
+          isRuleConfigurationActive={tempIsRuleConfigurationActive}
+          onRuleConfigurationActiveChange={setTempIsRuleConfigurationActive}
+        />
+      </div>
     </main>
   )
 }

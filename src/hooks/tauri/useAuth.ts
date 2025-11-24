@@ -11,9 +11,6 @@ import { useAppDispatch, useAppSelector } from "../../store/hooks"
 import { authStart, authSuccess, authFailure, logoutSuccess } from "../../store/slices/auth.slice"
 import { resetSubscription, setSubscriptionData } from "../../store/slices/subscription.slice"
 
-/**
- * Рассчитывает количество дней, сравнивая ДАТЫ (без учета времени).
- */
 export const calculateDaysLeftFromDate = (dateString: string): number => {
   if (!dateString) return 0
   try {
@@ -47,11 +44,9 @@ export const useAuth = () => {
   const handleSessionSuccess = useCallback(
     (session: UserSession) => {
       const days = calculateDaysLeftFromDate(session.subscription_day_left)
-
       if (days < 0) {
         throw new Error("Subscription expired")
       }
-
       dispatch(
         setSubscriptionData({
           status: "Active",
@@ -60,7 +55,6 @@ export const useAuth = () => {
           daysLeft: days,
         })
       )
-
       dispatch(authSuccess(session))
     },
     [dispatch]
@@ -70,35 +64,72 @@ export const useAuth = () => {
     if (initCalled.current || initialized) return
     initCalled.current = true
 
-    // Только здесь мы включаем глобальный loading, так как это старт приложения
     dispatch(authStart())
 
     try {
+      // 1. Попытка восстановить из файла
       const session = await getUserSession()
+
       if (session) {
-        handleSessionSuccess(session)
+        // Оптимистичный UI
+        try {
+          handleSessionSuccess(session)
+        } catch (e) {
+          // Если локальный файл тухлый, сразу идем в отказ
+          console.warn("Local session expired check failed")
+        }
+
+        // Фоновая проверка в БД
+        authenticateUser(session.user_key)
+          .then(freshSession => {
+            handleSessionSuccess(freshSession)
+          })
+          .catch(async dbError => {
+            console.error("❌ Background DB Validation failed:", dbError)
+
+            // Очистка при ошибке валидации
+            try {
+              await logoutUser()
+            } catch (e) {}
+            dispatch(logoutSuccess())
+            dispatch(resetSubscription())
+            dispatch(authFailure("Session invalidated"))
+            sessionStorage.removeItem("skipLockScreen")
+
+            // ГЛАВНОЕ: Удаляем ключ, чтобы не было циклов ретрая
+            localStorage.removeItem("connectionKey")
+          })
         return
       }
 
+      // 2. Попытка восстановить из localStorage (первичный автологин)
       const storedKeyJson = localStorage.getItem("connectionKey")
       let storedKey = ""
       try {
         if (storedKeyJson) storedKey = JSON.parse(storedKeyJson)
-      } catch (e) {}
+      } catch (e) {
+        if (storedKeyJson) storedKey = storedKeyJson
+      }
 
       if (storedKey && typeof storedKey === "string" && storedKey.trim()) {
         const newSession = await authenticateUser(storedKey)
         handleSessionSuccess(newSession)
       } else {
+        // Нет сессии и нет ключа
         dispatch(authFailure("No active session"))
       }
     } catch (err) {
+      // ОБЩАЯ ОШИБКА АВТОРИЗАЦИИ ПРИ ЗАПУСКЕ (например Subscription Expired)
       const msg =
         typeof err === "string"
           ? err
           : err instanceof Error
           ? err.message
           : "Session restoration failed"
+
+      // Если авторизация не удалась — убиваем плохой ключ!
+      localStorage.removeItem("connectionKey")
+
       dispatch(authFailure(msg))
     }
   }, [dispatch, initialized, handleSessionSuccess])
@@ -107,13 +138,9 @@ export const useAuth = () => {
     initSession()
   }, [initSession])
 
-  // --- login ---
   const login = useCallback(
     async (userKey: string) => {
       try {
-        // ИСПРАВЛЕНО: Убрали dispatch(authStart()), чтобы RoutesApp не рендерил Splash Screen
-        // и не убивал форму ввода пароля во время процесса.
-
         const session = await authenticateUser(userKey)
         dispatch(resetSubscription())
         handleSessionSuccess(session)
@@ -125,9 +152,8 @@ export const useAuth = () => {
         } else if (err instanceof Error) {
           errorMsg = err.message
         }
-
         dispatch(authFailure(errorMsg))
-        throw err // Обязательно кидаем ошибку, чтобы компонент ее поймал
+        throw err
       }
     },
     [dispatch, handleSessionSuccess]
