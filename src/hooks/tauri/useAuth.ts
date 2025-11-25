@@ -11,6 +11,9 @@ import { useAppDispatch, useAppSelector } from "../../store/hooks"
 import { authStart, authSuccess, authFailure, logoutSuccess } from "../../store/slices/auth.slice"
 import { resetSubscription, setSubscriptionData } from "../../store/slices/subscription.slice"
 
+/**
+ * Рассчитывает количество дней, сравнивая ДАТЫ (без учета времени).
+ */
 export const calculateDaysLeftFromDate = (dateString: string): number => {
   if (!dateString) return 0
   try {
@@ -44,9 +47,12 @@ export const useAuth = () => {
   const handleSessionSuccess = useCallback(
     (session: UserSession) => {
       const days = calculateDaysLeftFromDate(session.subscription_day_left)
-      if (days < 0) {
+
+      // ИСПРАВЛЕНИЕ: Теперь блокируем, если days <= 0 (0 дней тоже считается истекшим)
+      if (days <= 0) {
         throw new Error("Subscription expired")
       }
+
       dispatch(
         setSubscriptionData({
           status: "Active",
@@ -55,6 +61,7 @@ export const useAuth = () => {
           daysLeft: days,
         })
       )
+
       dispatch(authSuccess(session))
     },
     [dispatch]
@@ -67,7 +74,7 @@ export const useAuth = () => {
     dispatch(authStart())
 
     try {
-      // 1. Попытка восстановить из файла
+      // 1. Попытка восстановить из файла локальной сессии
       const session = await getUserSession()
 
       if (session) {
@@ -75,19 +82,22 @@ export const useAuth = () => {
         try {
           handleSessionSuccess(session)
         } catch (e) {
-          // Если локальный файл тухлый, сразу идем в отказ
-          console.warn("Local session expired check failed")
+          // Если даже по локальному файлу видно, что срок истек - сбрасываем
+          console.warn("Local session expired check failed:", e)
+          // Принудительно очищаем
+          throw e
         }
 
-        // Фоновая проверка в БД
+        // Фоновая проверка валидности ключа через БД (Real check)
         authenticateUser(session.user_key)
           .then(freshSession => {
+            // Если всё ок — обновляем данные
             handleSessionSuccess(freshSession)
           })
           .catch(async dbError => {
             console.error("❌ Background DB Validation failed:", dbError)
 
-            // Очистка при ошибке валидации
+            // Очистка сессии, если на сервере ошибка (удален или просрочен)
             try {
               await logoutUser()
             } catch (e) {}
@@ -96,13 +106,13 @@ export const useAuth = () => {
             dispatch(authFailure("Session invalidated"))
             sessionStorage.removeItem("skipLockScreen")
 
-            // ГЛАВНОЕ: Удаляем ключ, чтобы не было циклов ретрая
+            // ГЛАВНОЕ: Удаляем ключ из браузера, чтобы при редиректе на LockScreen не было петли
             localStorage.removeItem("connectionKey")
           })
         return
       }
 
-      // 2. Попытка восстановить из localStorage (первичный автологин)
+      // 2. Если файла нет, пробуем восстановить из localStorage
       const storedKeyJson = localStorage.getItem("connectionKey")
       let storedKey = ""
       try {
@@ -115,11 +125,9 @@ export const useAuth = () => {
         const newSession = await authenticateUser(storedKey)
         handleSessionSuccess(newSession)
       } else {
-        // Нет сессии и нет ключа
         dispatch(authFailure("No active session"))
       }
     } catch (err) {
-      // ОБЩАЯ ОШИБКА АВТОРИЗАЦИИ ПРИ ЗАПУСКЕ (например Subscription Expired)
       const msg =
         typeof err === "string"
           ? err
@@ -127,7 +135,7 @@ export const useAuth = () => {
           ? err.message
           : "Session restoration failed"
 
-      // Если авторизация не удалась — убиваем плохой ключ!
+      // Если при инициализации произошла ошибка (Expired), чистим localStorage
       localStorage.removeItem("connectionKey")
 
       dispatch(authFailure(msg))
@@ -152,6 +160,7 @@ export const useAuth = () => {
         } else if (err instanceof Error) {
           errorMsg = err.message
         }
+
         dispatch(authFailure(errorMsg))
         throw err
       }

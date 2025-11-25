@@ -1,6 +1,6 @@
 // C:\Projects\current\Vishera\src\hooks\useConnectionKey.ts
 
-import { useState, useCallback, useEffect } from "react"
+import { useState, useCallback, useEffect, useRef } from "react"
 import { useNavigate } from "react-router-dom"
 import { useAuth } from "./tauri/useAuth"
 import { useLocalStorageState } from "./useLocalStorage"
@@ -26,72 +26,82 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
   const [isLoggingOut, setIsLoggingOut] = useState(false)
   const [isLocalLoading, setIsLocalLoading] = useState(false)
 
+  // ИСПРАВЛЕНИЕ: Ref для предотвращения бесконечного цикла авто-логина
+  const attemptedAutoLoginRef = useRef<string | null>(null)
+
   const navigate = useNavigate()
   const { login, logout, user, isAuthenticated } = useAuth()
 
-  // Синхронизация (если мы уже вошли)
+  // 1. Синхронизация полей (если уже залогинены)
   useEffect(() => {
     if (isLoggingOut || isLocalLoading) return
-
     if (isAuthenticated && user?.user_key) {
-      if (tempKey !== user.user_key) {
-        setTempKey(user.user_key)
-      }
-      if (storedKey !== user.user_key) {
-        setStoredKey(user.user_key)
-      }
+      if (tempKey !== user.user_key) setTempKey(user.user_key)
+      if (storedKey !== user.user_key) setStoredKey(user.user_key)
     }
   }, [isAuthenticated, user, storedKey, tempKey, setStoredKey, isLoggingOut, isLocalLoading])
 
-  // Авто-логин
+  // 2. ИСПРАВЛЕННЫЙ АВТО-ЛОГИН (Анти-спам и анти-мигание)
   useEffect(() => {
     const autoLogin = async () => {
+      // Условия запуска: ключ есть, мы не авторизованы, не в процессе выхода/входа
       if (
-        storedKey &&
-        storedKey.trim() &&
-        !isAuthenticated &&
-        !user &&
-        !isLoggingOut &&
-        !isLocalLoading
-      ) {
-        if (error) return
+        !storedKey ||
+        !storedKey.trim() ||
+        isAuthenticated ||
+        user ||
+        isLoggingOut ||
+        isLocalLoading
+      )
+        return
 
-        setIsLocalLoading(true)
-        try {
-          await login(storedKey)
-        } catch (err) {
-          // ignore
-        } finally {
-          setIsLocalLoading(false)
-        }
+      // ГЛАВНОЕ: Если мы уже пытались войти с этим ключом и упали с ошибкой - СТОП.
+      // Это предотвращает петлю (запрос -> ошибка -> ререндер -> запрос...)
+      if (attemptedAutoLoginRef.current === storedKey) return
+
+      // Запоминаем, что мы начали попытку с этим ключом
+      attemptedAutoLoginRef.current = storedKey
+
+      setIsLocalLoading(true)
+
+      try {
+        await login(storedKey)
+        // Если успешно, isAuthenticated станет true, и этот эффект больше не сработает
+      } catch (err) {
+        // ОШИБКА АВТО-ЛОГИНА (Например "Subscription expired")
+        console.warn("Auto-login rejected:", err)
+
+        // 1. Чистим поле ввода, чтобы юзер видел ошибку, но старый ключ не мозолил глаза
+        setTempKey("")
+
+        // 2. Агрессивно чистим LocalStorage, чтобы при F5 не было повтора
+        setStoredKey("")
+        window.localStorage.removeItem("connectionKey")
+
+        // 3. Выводим ошибку, интерфейс разблокируется
+        setError(err instanceof Error ? err.message : "Authentication failed")
+      } finally {
+        setIsLocalLoading(false)
       }
     }
-    autoLogin()
-  }, [storedKey, isAuthenticated, user, login, isLoggingOut, isLocalLoading, error])
 
-  // 3. ВХОД (LOGIN) С НОВОЙ ВАЛИДАЦИЕЙ
+    // Запускаем только если ключ длиннее 5 символов (базовая защита от мусора)
+    if (storedKey && storedKey.length > 5) {
+      autoLogin()
+    }
+  }, [storedKey, isAuthenticated, user, login, isLoggingOut, isLocalLoading, setStoredKey])
+
+  // 3. РУЧНОЙ ВХОД
   const handleLogin = useCallback(async () => {
     const cleanKey = tempKey.trim()
 
-    // --- ВАЛИДАЦИЯ ---
-
-    // 1. Проверка на пустоту
+    // Валидация
     if (!cleanKey) {
-      setError("validateKey.emptyString") // Используем ключ из i18n
+      setError("validateKey.emptyString")
       return
     }
-
-    // 2. Проверка длины (ровно 16 символов)
     if (cleanKey.length !== 16) {
-      setError("validateKey.keyMustHave") // Используем ключ из i18n
-      return
-    }
-
-    // 3. (Опционально) Проверка символов (латиница и цифры)
-    // Regex проверяет, есть ли символы, которые НЕ входят в диапазоны a-z, A-Z, 0-9
-    const keyRegex = /^[a-zA-Z0-9]+$/
-    if (!keyRegex.test(cleanKey)) {
-      setError("validateKey.invalidChars")
+      setError("validateKey.keyMustHave")
       return
     }
 
@@ -99,30 +109,46 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
     setError("")
 
     try {
+      // 1. Пробуем войти
       await login(cleanKey)
 
+      // 2. Если УСПЕШНО - только тогда сохраняем ключ
       setStoredKey(cleanKey)
+      window.localStorage.setItem("connectionKey", JSON.stringify(cleanKey))
+
+      // Сбрасываем блокировку автологина (т.к. ключ теперь валидный)
+      attemptedAutoLoginRef.current = cleanKey
+
       sessionStorage.removeItem("skipLockScreen")
 
+      // Навигация
       setTimeout(() => {
         navigate("/")
       }, 0)
     } catch (err) {
-      console.error("Login error:", err)
-      // Здесь можно вернуть просто ключ ошибки сервера, или сообщение
-      let msg = "authenticationFailed" // Добавьте это в i18n, если нужно, или используйте дефолт
+      // 3. ЕСЛИ ОШИБКА (Expired)
+      console.error("Manual Login Failed:", err)
+
+      let msg = "authenticationFailed"
       if (err instanceof Error) msg = err.message
 
       setError(msg)
+
+      // ВАЖНО: Мы НЕ сохраняем ключ в localStorage.
+      // Поэтому при перезагрузке авто-логина не будет.
     } finally {
       setIsLocalLoading(false)
     }
   }, [tempKey, login, setStoredKey, navigate])
 
-  // 4. ВЫХОД (LOGOUT)
+  // 4. ВЫХОД
   const handleLogout = useCallback(async () => {
     try {
       setIsLoggingOut(true)
+
+      // Сбрасываем ref при выходе
+      attemptedAutoLoginRef.current = null
+
       window.localStorage.removeItem("connectionKey")
       setStoredKey("")
       setTempKey("")
@@ -145,9 +171,9 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
   const handleKeyChange = useCallback(
     (key: string) => {
       setTempKey(key)
-      if (error) {
-        setError("")
-      }
+      if (error) setError("")
+      // Если юзер начал вводить новый ключ - сбрасываем защиту от повтора
+      attemptedAutoLoginRef.current = null
     },
     [error]
   )
