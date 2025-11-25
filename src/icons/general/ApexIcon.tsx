@@ -4,27 +4,20 @@ import React from "react"
 const ApexIcon: React.FC = () => {
   return (
     <svg
-      width="25"
+      role="img"
+      viewBox="0 0 25 25"
+      xmlns="http://www.w3.org/2000/svg"
+      id="Teratail--Streamline-Simple-Icons"
       height="25"
-      viewBox="0 0 32 32"
-      fill="none"
+      width="25"
     >
-      <rect
-        width="32"
-        height="32"
-        rx="6"
-        fill="#FF0000"
-      />
-      <text
-        x="16"
-        y="20"
-        textAnchor="middle"
-        fill="white"
-        fontSize="10"
-        fontWeight="bold"
-      >
-        APEX
-      </text>
+      <desc>Teratail Streamline Icon: https://streamlinehq.com</desc>
+      <title>teratail</title>
+      <path
+        d="M9.81 0.968h4.375L24 23.032h-5.107L12.121 6.605h-0.198L5.148 23.03H0Z"
+        fill="#E61A23"
+        stroke-width="1"
+      ></path>
     </svg>
   )
 }
