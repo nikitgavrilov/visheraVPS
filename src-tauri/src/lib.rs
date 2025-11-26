@@ -33,6 +33,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
+// IMPORTS FOR TRAY AND WINDOW EVENTS
+use tauri::{
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
+    Manager, WindowEvent,
+};
+
 // --- Structures ---
 
 #[derive(Debug, serde::Deserialize)]
@@ -394,15 +401,70 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_opener::init())
-        .setup(|_app| {
+        // --- TRAY AND WINDOW EVENTS SETUP ---
+        .setup(|app| {
             tauri::async_runtime::block_on(async {
                 match init_vishera_backend().await {
                     Ok(_) => log::info!("✅ Vishera backend initialized and ready"),
                     Err(e) => log::error!("❌ Backend init failed: {}", e),
                 }
             });
+
+            // 1. Create Tray Menu
+            let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let show_i = MenuItem::with_id(app, "show", "Show", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&show_i, &quit_i])?;
+
+            // 2. Build Tray
+            // Note: We use the default app icon. Ensure your tauri.conf.json has icons configured.
+            let _tray = TrayIconBuilder::new()
+                .menu(&menu)
+                .show_menu_on_left_click(false) // Right click -> Menu
+                .icon(app.default_window_icon().unwrap().clone())
+                .on_menu_event(|app, event| match event.id().as_ref() {
+                    "quit" => {
+                        log::info!("🛑 Quit requested from Tray");
+                        app.exit(0);
+                    }
+                    "show" => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.show();
+                            let _ = window.set_focus();
+                        }
+                    }
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        ..
+                    } = event
+                    {
+                        // Toggle Window visibility on Left Click
+                        let app = tray.app_handle();
+                        if let Some(window) = app.get_webview_window("main") {
+                            if window.is_visible().unwrap_or(false) {
+                                let _ = window.hide();
+                            } else {
+                                let _ = window.show();
+                                let _ = window.set_focus();
+                            }
+                        }
+                    }
+                })
+                .build(app)?;
+
             Ok(())
         })
+        // 3. Handle Window Close Event -> Hide instead of Kill
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                // Prevent the app from closing
+                window.hide().unwrap();
+                api.prevent_close();
+            }
+        })
+        // ------------------------------------
         .invoke_handler(tauri::generate_handler![
             api::commands::connect,
             api::commands::disconnect,
@@ -421,7 +483,7 @@ pub fn run() {
             api::commands::get_subscription_info,
             api::commands::check_subscription_status,
             api::commands::force_subscription_check,
-            api::commands::is_process_elevated // <-- НОВАЯ КОМАНДА
+            api::commands::is_process_elevated
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
