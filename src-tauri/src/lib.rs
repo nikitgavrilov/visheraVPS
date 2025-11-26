@@ -1,3 +1,4 @@
+// src/lib.rs
 pub mod api;
 pub mod core;
 pub mod error;
@@ -419,7 +420,8 @@ pub fn run() {
             api::commands::generate_advanced_rule_config,
             api::commands::get_subscription_info,
             api::commands::check_subscription_status,
-            api::commands::force_subscription_check
+            api::commands::force_subscription_check,
+            api::commands::is_process_elevated // <-- НОВАЯ КОМАНДА
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

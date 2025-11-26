@@ -1,3 +1,4 @@
+// src/api/commands.rs
 use crate::core::auth::UserSession;
 use crate::core::config::{RoutingMode, VisheraConfig};
 use crate::core::manager::VisheraStatus;
@@ -271,12 +272,10 @@ pub async fn generate_advanced_rule_config(
 
 // --- UI HELPERS ---
 
-// 1. Исправленная структура: поля String, days_remaining i64 (как в auth.rs)
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SubscriptionInfo {
     pub user_id: String,
 
-    // Поля мапятся для старого фронта, типы String
     #[serde(rename = "subscription_date")]
     pub subscription_start: String,
 
@@ -291,14 +290,12 @@ pub struct SubscriptionInfo {
 
 #[tauri::command]
 pub async fn get_subscription_info() -> Result<SubscriptionInfo, String> {
-    // Получаем уже рассчитанную структуру из auth.rs
-    // (В auth.rs поля уже нужного типа, не надо пересчитывать num_days() тут)
     match get_auth_manager().get_detailed_subscription_info().await {
         Ok(info) => Ok(SubscriptionInfo {
             user_id: info.user_id,
-            subscription_start: info.subscription_start, // Это уже String
-            subscription_end: info.subscription_end,     // Это уже String
-            days_remaining: info.days_remaining,         // Это уже i64
+            subscription_start: info.subscription_start,
+            subscription_end: info.subscription_end,
+            days_remaining: info.days_remaining,
             is_active: info.is_active,
             total_duration: info.total_duration,
             today: info.today,
@@ -307,24 +304,22 @@ pub async fn get_subscription_info() -> Result<SubscriptionInfo, String> {
     }
 }
 
-// 2. Исправленная структура: валидное время - строка
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct SubscriptionStatus {
     pub is_active: bool,
     pub days_remaining: i64,
-    pub valid_until: String, // Changed to String from NaiveDate
-    pub today: String,       // Changed to String from NaiveDate
+    pub valid_until: String,
+    pub today: String,
 }
 
 #[tauri::command]
 pub async fn check_subscription_status() -> Result<SubscriptionStatus, String> {
-    // auth.rs отдает кортеж (String, String, i64) -> (Today, EndDate, DaysLeft)
     match get_auth_manager().get_subscription_info().await {
         Ok((today_str, valid_until_str, days)) => Ok(SubscriptionStatus {
             is_active: days > 0,
             days_remaining: days,
-            valid_until: valid_until_str, // Просто прокидываем строку
-            today: today_str,             // Просто прокидываем строку
+            valid_until: valid_until_str,
+            today: today_str,
         }),
         Err(e) => Err(e.to_string()),
     }
@@ -337,5 +332,46 @@ pub async fn force_subscription_check() -> Result<bool, String> {
         Ok(_) => Ok(true),
         Err(VisheraError::SubscriptionExpired) => Err("Subscription expired".to_string()),
         Err(e) => Err(e.to_string()),
+    }
+}
+
+// --- ELEVATION CHECK ---
+
+#[tauri::command]
+pub async fn is_process_elevated() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        use std::mem;
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::Security::{
+            GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
+        };
+        use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+        unsafe {
+            let mut token = HANDLE::default();
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_ok() {
+                let mut elevation = TOKEN_ELEVATION::default();
+                let mut size = 0;
+                if GetTokenInformation(
+                    token,
+                    TokenElevation,
+                    Some(&mut elevation as *mut _ as *mut _),
+                    mem::size_of::<TOKEN_ELEVATION>() as u32,
+                    &mut size,
+                )
+                .is_ok()
+                {
+                    return elevation.TokenIsElevated != 0;
+                }
+            }
+        }
+        false
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        use nix::unistd::Uid;
+        Uid::effective().is_root()
     }
 }

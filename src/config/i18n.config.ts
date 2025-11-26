@@ -59,6 +59,8 @@ i18n.use(initReactI18next).init({
         skip: "skip this...",
         sendKey: "Send Key",
         // lock screen key
+        // system
+        adminPrivilegesRequired: "Administrator privileges required! Please restart the app.",
       },
     },
     ru: {
@@ -105,6 +107,8 @@ i18n.use(initReactI18next).init({
         skip: "Пропустить...",
         sendKey: "Отправить ключ",
         // lock screen key
+        // system
+        adminPrivilegesRequired: "Требуются права администратора! Перезапустите приложение.",
       },
     },
   },

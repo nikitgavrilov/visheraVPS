@@ -96,6 +96,9 @@ export const pingServerEndpoint = (server: string, port: number): Promise<number
   invoke("ping_server_endpoint", { server, port })
 export const healthCheck = (): Promise<boolean> => invoke("health_check")
 
+// NEW: Проверка прав администратора
+export const isProcessElevated = (): Promise<boolean> => invoke("is_process_elevated")
+
 export const generateAdvancedRuleConfig = (
   processNames: string[],
   customProcessNames: string[],
