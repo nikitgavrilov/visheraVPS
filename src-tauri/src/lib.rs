@@ -401,6 +401,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build()) // <--- ИНИЦИАЛИЗАЦИЯ ПЛАГИНА
         // --- TRAY AND WINDOW EVENTS SETUP ---
         .setup(|app| {
             tauri::async_runtime::block_on(async {

@@ -61,6 +61,12 @@ i18n.use(initReactI18next).init({
         // lock screen key
         // system
         adminPrivilegesRequired: "Administrator privileges required! Please restart the app.",
+        // updates
+        newVersionAvailable: "New version available",
+        updateNow: "Update Now",
+        later: "Later",
+        downloadingUpdate: "Downloading update...",
+        updateFailed: "Update failed. Check logs.",
       },
     },
     ru: {
@@ -109,6 +115,12 @@ i18n.use(initReactI18next).init({
         // lock screen key
         // system
         adminPrivilegesRequired: "Требуются права администратора! Перезапустите приложение.",
+        // updates
+        newVersionAvailable: "Доступна новая версия",
+        updateNow: "Обновить",
+        later: "Позже",
+        downloadingUpdate: "Загрузка обновления...",
+        updateFailed: "Ошибка обновления. Проверьте логи.",
       },
     },
   },

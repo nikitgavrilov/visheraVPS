@@ -13,8 +13,8 @@ import { useSubscriptionInfo } from "../hooks/tauri/useSubscriptionInfo"
 import PageTransition from "../components/UI/PageTransition/PageTransition"
 import PowerIcon from "../icons/general/PowerIcon"
 import { isProcessElevated } from "../config/tauri.commands.config"
+import { useAppUpdater } from "../hooks/useAppUpdater"
 
-// Импорт стилей
 import styles from "./RoutesApp.module.scss"
 
 const Home = lazy(() => import("./../pages/Home/Home"))
@@ -22,34 +22,30 @@ const Settings = lazy(() => import("./../pages/Settings/Settings"))
 const RuleSettings = lazy(() => import("./../pages/RuleSettings/RuleSettings"))
 const ConnectionKey = lazy(() => import("./../pages/ConnectionKey/ConnectionKey"))
 
-// Компонент проверки прав
+// 1. Компонент-обертка для логики обновлений
+// Он находится внутри SnackbarProvider, поэтому хук сработает корректно
+const AppLogic: React.FC = () => {
+  // Инициализация хука обновлений (Notistack здесь будет работать)
+  useAppUpdater() 
+  return null // Этот компонент ничего не рендерит визуально
+}
+
 const AdminPermissionCheck: React.FC = () => {
   const { enqueueSnackbar } = useSnackbar()
   const { t } = useTranslation()
-
-  // --- ИСПРАВЛЕНИЕ ДУБЛИРОВАНИЯ ---
-  // Используем ref, чтобы запомнить, что проверка уже была запущена.
-  // Это предотвращает двойной вызов в React.StrictMode (dev режим).
   const hasCheckedRef = useRef(false)
 
   useEffect(() => {
-    // Если уже проверяли - выходим
     if (hasCheckedRef.current) return
-
-    // Помечаем, что начали проверку
     hasCheckedRef.current = true
 
     const checkElevation = async () => {
       try {
         const isElevated = await isProcessElevated()
-
-        // Дополнительная проверка внутри (на случай гонки состояний),
-        // хотя ref выше уже решает проблему StrictMode.
         if (!isElevated) {
           enqueueSnackbar(t("adminPrivilegesRequired"), {
             variant: "error",
-            persist: true, // Не скрывать автоматически
-            // Ключ помогает notistack понять, что это уникальное уведомление
+            persist: true,
             key: "admin-check-notification",
             preventDuplicate: true,
             anchorOrigin: {
@@ -71,13 +67,14 @@ const AdminPermissionCheck: React.FC = () => {
 
 const RoutesApp: React.FC = () => {
   useThemeClass()
+  // ВНИМАНИЕ: Здесь useAppUpdater() больше НЕТ. 
+  
   const navigate = useNavigate()
   const location = useLocation()
 
   const { isAuthenticated, loading: authLoading, initialized: authInitialized } = useAuth()
   const { isExpired, loading: subLoading } = useSubscriptionInfo()
 
-  // Логика редиректов
   useEffect(() => {
     if (authLoading || !authInitialized) return
     const hasSkipped = sessionStorage.getItem("skipLockScreen") === "true"
@@ -110,7 +107,6 @@ const RoutesApp: React.FC = () => {
     { path: "/connection-key", element: <ConnectionKey /> },
   ]
 
-  // Сплэш скрин
   if (authLoading || !authInitialized) {
     return (
       <div
@@ -145,17 +141,13 @@ const RoutesApp: React.FC = () => {
   }
 
   return (
-    // Добавил preventDuplicate на уровень провайдера как fallback
-    <SnackbarProvider
-      maxSnack={3}
-      preventDuplicate
-    >
+    <SnackbarProvider maxSnack={3} preventDuplicate>
+      {/* 2. Вставляем нашу логику ВНУТРЬ провайдера */}
+      <AppLogic /> 
       <AdminPermissionCheck />
+      
       <AnimatePresence mode="wait">
-        <Routes
-          location={location}
-          key={location.pathname}
-        >
+        <Routes location={location} key={location.pathname}>
           {navigationRoutes.map(route => (
             <Route
               key={route.path}

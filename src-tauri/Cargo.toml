@@ -1,4 +1,3 @@
-# Cargo.toml
 [package]
 name = "vishera"
 version = "0.1.0"
@@ -16,21 +15,17 @@ tauri-build = { version = "^2", features = [] }
 
 [dependencies]
 # Tauri core
-tauri = { version = "^2", features = ["tray-icon"] } # Добавил фичу tray-icon
+tauri = { version = "^2", features = ["tray-icon"] } 
 
 # Tauri plugins
 tauri-plugin-fs = "2"
 tauri-plugin-process = "2"
 tauri-plugin-os = "2"
 tauri-plugin-opener = "2"
-# Добавляем плагин трея
 tauri-plugin-shell = "2" 
-# В Tauri v2 работа с треем часто идет через основной крейт с feature "tray-icon",
-# но если вы используете экосистему плагинов, лучше убедиться, что tauri настроен корректно.
-# Для простоты реализации в lib.rs мы будем использовать встроенный в tauri модуль tray,
-# поэтому отдельный плагин в dependencies иногда не обязател, если включена feature,
-# но для полноценной поддержки меню добавим image.
-image = "0.24" # Для обработки иконок, если понадобится
+tauri-plugin-updater = "2" # <-- НОВЫЙ ПЛАГИН
+
+image = "0.24"
 
 # --- CLI Support ---
 clap = { version = "4.4", features = ["derive"] } 
