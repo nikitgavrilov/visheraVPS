@@ -120,11 +120,6 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
       attemptedAutoLoginRef.current = cleanKey
 
       sessionStorage.removeItem("skipLockScreen")
-
-      // Навигация
-      setTimeout(() => {
-        navigate("/")
-      }, 0)
     } catch (err) {
       // 3. ЕСЛИ ОШИБКА (Expired)
       console.error("Manual Login Failed:", err)
@@ -157,7 +152,6 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
       sessionStorage.setItem("skipLockScreen", "true")
 
       await logout()
-      navigate("/")
     } catch (err) {
       let msg = "logoutFailed"
       if (typeof err === "string") msg = err
