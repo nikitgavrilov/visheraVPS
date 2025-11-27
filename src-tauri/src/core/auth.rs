@@ -201,7 +201,17 @@ impl AuthManager {
     pub async fn get_available_locations(&self) -> Result<Vec<(String, String)>, VisheraError> {
         let session = self.validate_session().await?;
         let mut list = Vec::new();
+        
+        // Список технических полей, которые приходят с бекенда, но не являются серверами
+        // Фильтруем language и username
+        let ignored_keys = ["language", "username"];
+
         for (key, val) in &session.servers {
+            // Проверяем, не является ли ключ одним из игнорируемых (case-insensitive)
+            if ignored_keys.contains(&key.to_lowercase().as_str()) {
+                continue;
+            }
+
             if !val.is_empty() {
                 // Исправлено: используем метод для красивого форматирования (germany -> Germany)
                 let d_name = self.location_id_to_name(key);
