@@ -1,5 +1,23 @@
 // C:\Projects\current\Vishera\src\routes\RoutesApp.module.scss
 
+// Анимация появления с легким эффектом внимания
+@keyframes shakeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-5px);
+  }
+  80% {
+    transform: translateY(2px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+
 // Стиль для контейнера уведомления
 // Мы используем !important, чтобы перебить инлайновые стили Material UI (Notistack)
 .adminSnackbar {
@@ -16,8 +34,11 @@
   padding: 12px 16px !important;
   line-height: 1.5 !important;
 
-  // Адаптация под темную тему (переменные body.dark работают автоматически)
+  // Адаптация под темную тему
   transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease !important;
+
+  // --- ДОБАВЛЕНА АНИМАЦИЯ ---
+  animation: shakeIn 0.5s ease-out forwards !important;
 
   // Иконка внутри snackbar (обычно SVG)
   svg {

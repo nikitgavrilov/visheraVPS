@@ -1,5 +1,21 @@
 // src/components/UI/Notification/Notification.module.scss
 
+// Определяем анимацию появления
+@keyframes appearBounce {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.96);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 // Основной контейнер уведомления
 .updaterSnackbar {
   background-color: var(--bg-color) !important; // Ваш цвет фона
@@ -19,11 +35,19 @@
   padding: 10px 14px !important;
   line-height: 1.4 !important;
 
+  transition: all 0.3s ease !important;
+
   // Выстраиваем контент внутри в ряд
   // Notistack создает структуру message + actions, мы выравниваем их Flex-ом
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
+
+  // --- ДОБАВЛЕНА АНИМАЦИЯ ---
+  // cubic-bezier дает приятную инерцию
+  animation: appearBounce 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards !important;
+  // Убедимся, что начальное состояние скрыто до старта анимации (хотя keyframes 0% это и так делает)
+  transform-origin: center bottom !important;
 }
 
 // Контейнер с сообщением и иконкой
