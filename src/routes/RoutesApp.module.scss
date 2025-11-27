@@ -1,6 +1,6 @@
 // C:\Projects\current\Vishera\src\routes\RoutesApp.module.scss
 
-// Анимация появления с легким эффектом внимания
+// Анимация появления ошибки
 @keyframes shakeIn {
   0% {
     opacity: 0;
@@ -18,31 +18,109 @@
   }
 }
 
-// Стиль для контейнера уведомления
-// Мы используем !important, чтобы перебить инлайновые стили Material UI (Notistack)
+// Анимация появления оверлея
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+// Анимация пульсации для иконки (плавное дыхание)
+@keyframes updatePulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.6;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.95);
+    opacity: 0.6;
+  }
+}
+
 .adminSnackbar {
   background-color: var(--bg-color) !important;
   color: var(--text-color) !important;
-
-  // Используем красный цвет для границы, так как это критическое уведомление
   border: 1px solid var(--red-color) !important;
   border-radius: 10px !important;
-
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.2) !important;
-  font-family: inherit !important; // Наследуем шрифт приложения
+  font-family: inherit !important;
   font-weight: 500 !important;
   padding: 12px 16px !important;
   line-height: 1.5 !important;
-
-  // Адаптация под темную тему
   transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease !important;
-
-  // --- ДОБАВЛЕНА АНИМАЦИЯ ---
   animation: shakeIn 0.5s ease-out forwards !important;
 
-  // Иконка внутри snackbar (обычно SVG)
   svg {
     color: var(--red-color) !important;
     margin-right: 12px !important;
   }
+}
+
+// --- СТИЛИ ДЛЯ ОВЕРЛЕЯ ОБНОВЛЕНИЯ ---
+
+.updateOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+
+  // Темный фон с сильным размытием заднего плана
+  background-color: var(--bg-color); // Используем цвет фона темы, чтобы полностью перекрыть
+  // Если хотите полупрозрачность, используйте: background-color: rgba(0,0,0,0.9);
+
+  z-index: 9999; // Поверх всего
+
+  // Строгое центрирование
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  color: var(--text-color);
+  font-family: inherit;
+
+  animation: fadeIn 0.4s ease-in-out;
+}
+
+.overlayContent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px; // Отступ между иконкой и текстом
+}
+
+.updateIconWrapper {
+  width: 80px;
+  height: 80px;
+  color: var(--green-color, #28a745); // Зеленый цвет кнопки Power
+
+  // Применяем анимацию пульсации
+  animation: updatePulse 2s infinite ease-in-out;
+
+  // Чтобы SVG внутри растягивался корректно
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  svg {
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.updateText {
+  font-size: 1.2rem;
+  font-weight: 500;
+  margin: 0;
+  opacity: 0.8;
+  letter-spacing: 0.5px;
+  text-transform: uppercase; // Опционально, для стилизации как "PLEASE WAIT"
 }

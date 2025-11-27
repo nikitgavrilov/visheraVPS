@@ -67,6 +67,7 @@ i18n.use(initReactI18next).init({
         later: "Later",
         downloadingUpdate: "Downloading update...",
         updateFailed: "Update failed. Check logs.",
+        pleaseWait: "Please wait",
       },
     },
     ru: {
@@ -121,6 +122,7 @@ i18n.use(initReactI18next).init({
         later: "Позже",
         downloadingUpdate: "Загрузка обновления...",
         updateFailed: "Ошибка обновления. Проверьте логи.",
+        pleaseWait: "Пожалуйста, подождите",
       },
     },
   },

@@ -3,19 +3,21 @@
 import { configureStore } from "@reduxjs/toolkit"
 import themeSwitcherReducer from "./slices/themeSwitcher.slice"
 import customRuleReducer from "./slices/customRule.slice"
-import connectionReducer from "./slices/connection.slice" // <-- Важно: connection
+import connectionReducer from "./slices/connection.slice"
 import serversReducer from "./slices/servers.slice"
-import subscriptionReducer from "./slices/subscription.slice" // <-- Важно: subscription
+import subscriptionReducer from "./slices/subscription.slice"
 import authReducer from "./slices/auth.slice"
+import systemReducer from "./slices/system.slice" // <-- Импорт
 
 export const store = configureStore({
   reducer: {
     themeSwitcher: themeSwitcherReducer,
     customRule: customRuleReducer,
-    connection: connectionReducer, // <-- Проверьте эту строку!
+    connection: connectionReducer,
     servers: serversReducer,
-    subscription: subscriptionReducer, // <-- И эту
+    subscription: subscriptionReducer,
     auth: authReducer,
+    system: systemReducer, // <-- Регистрация
   },
   middleware: getDefaultMiddleware =>
     getDefaultMiddleware({

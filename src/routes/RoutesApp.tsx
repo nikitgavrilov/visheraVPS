@@ -14,6 +14,7 @@ import PageTransition from "../components/UI/PageTransition/PageTransition"
 import PowerIcon from "../icons/general/PowerIcon"
 import { isProcessElevated } from "../config/tauri.commands.config"
 import { useAppUpdater } from "../hooks/useAppUpdater"
+import { useAppSelector } from "../store/hooks"
 
 import styles from "./RoutesApp.module.scss"
 
@@ -22,12 +23,9 @@ const Settings = lazy(() => import("./../pages/Settings/Settings"))
 const RuleSettings = lazy(() => import("./../pages/RuleSettings/RuleSettings"))
 const ConnectionKey = lazy(() => import("./../pages/ConnectionKey/ConnectionKey"))
 
-// 1. Компонент-обертка для логики обновлений
-// Он находится внутри SnackbarProvider, поэтому хук сработает корректно
 const AppLogic: React.FC = () => {
-  // Инициализация хука обновлений (Notistack здесь будет работать)
-  useAppUpdater() 
-  return null // Этот компонент ничего не рендерит визуально
+  useAppUpdater()
+  return null
 }
 
 const AdminPermissionCheck: React.FC = () => {
@@ -65,10 +63,28 @@ const AdminPermissionCheck: React.FC = () => {
   return null
 }
 
+// --- ОБНОВЛЕННЫЙ КОМПОНЕНТ ОВЕРЛЕЯ ---
+const UpdateBlockingOverlay: React.FC = () => {
+  const isUpdating = useAppSelector(state => state.system.isUpdating)
+  const { t } = useTranslation()
+
+  if (!isUpdating) return null
+
+  return (
+    <div className={styles.updateOverlay}>
+      <div className={styles.overlayContent}>
+        <div className={styles.updateIconWrapper}>
+          <PowerIcon />
+        </div>
+        <p className={styles.updateText}>{t("pleaseWait") || "Please wait"}</p>
+      </div>
+    </div>
+  )
+}
+
 const RoutesApp: React.FC = () => {
   useThemeClass()
-  // ВНИМАНИЕ: Здесь useAppUpdater() больше НЕТ. 
-  
+
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -141,13 +157,21 @@ const RoutesApp: React.FC = () => {
   }
 
   return (
-    <SnackbarProvider maxSnack={3} preventDuplicate>
-      {/* 2. Вставляем нашу логику ВНУТРЬ провайдера */}
-      <AppLogic /> 
+    <SnackbarProvider
+      maxSnack={3}
+      preventDuplicate
+    >
+      <AppLogic />
       <AdminPermissionCheck />
-      
+
+      {/* Оверлей блокировки при обновлении */}
+      <UpdateBlockingOverlay />
+
       <AnimatePresence mode="wait">
-        <Routes location={location} key={location.pathname}>
+        <Routes
+          location={location}
+          key={location.pathname}
+        >
           {navigationRoutes.map(route => (
             <Route
               key={route.path}
