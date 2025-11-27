@@ -160,6 +160,49 @@ impl VisheraConfig {
         })
     }
 
+    /// Резолвит адрес сервера (vless) в IPv4.
+    /// Ускоряет подключение, пропуская системный/внутренний резолвер Sing-box.
+    pub async fn resolve_server_ip(&mut self) -> Result<(), String> {
+        if let Some(obj) = self.proxy.as_object_mut() {
+            if let Some(server_val) = obj.get("server").and_then(|v| v.as_str()) {
+                let host = server_val.to_string();
+
+                // Пропускаем, если это уже IP (v4 или v6)
+                if host.parse::<std::net::IpAddr>().is_ok() {
+                    return Ok(());
+                }
+
+                log::info!("⚡ Pre-resolving server address: {}", host);
+
+                // Используем стандартный Tokio Resolver
+                // Примечание: Порт 443 указан фиктивно для лукапа, нам нужен только IP
+                match tokio::net::lookup_host(format!("{}:443", host)).await {
+                    Ok(mut addrs) => {
+                        // Предпочитаем IPv4
+                        if let Some(socket_addr) = addrs.find(|addr| addr.is_ipv4()) {
+                            let ip = socket_addr.ip().to_string();
+                            log::info!("✅ Resolved {} -> {}", host, ip);
+
+                            // Сохраняем IP в конфиг
+                            obj.insert("server".to_string(), serde_json::Value::String(ip));
+                        } else {
+                            // Если только IPv6 или пусто - оставляем как есть, пусть Sing-box разбирается
+                            log::warn!(
+                                "DNS lookup finished, but no preferred IPv4 found for {}",
+                                host
+                            );
+                        }
+                    }
+                    Err(e) => {
+                        // Возвращаем ошибку, менеджер ее залогирует, но продолжит (soft fail)
+                        return Err(format!("Lookup failed for {}: {}", host, e));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub async fn to_singbox_config(&self) -> Result<String, VisheraError> {
         self.validate()?;
 
@@ -187,9 +230,11 @@ impl VisheraConfig {
             "inbounds": [{
                 "type": "tun", "tag": "tun-in",
                 "interface_name": TUN_INTERFACE,
-                "mtu": TUN_MTU, "inet4_address": INET4_ADDRESS,
+                "mtu": TUN_MTU, // ВНИМАНИЕ: Здесь 9000, как вы и просили (из constants.rs)
+                "inet4_address": INET4_ADDRESS,
                 "strict_route": true, "sniff": true, "auto_route": true,
-                "domain_strategy": "ipv4_only", "stack": "gvisor",
+                "domain_strategy": "ipv4_only",
+                "stack": "gvisor", // ВНИМАНИЕ: gvisor
                 "endpoint_independent_nat": true, "sniff_override_destination": true
             }],
             "outbounds": [
@@ -207,12 +252,10 @@ impl VisheraConfig {
         Ok(serde_json::to_string_pretty(&config)?)
     }
 
-    // Главная функция чтения правил
     async fn read_rules_from_config(
         &self,
         filename: &str,
     ) -> Result<(Vec<serde_json::Value>, String), VisheraError> {
-        // Используем crate::get_configs_dir() для доступа к функции из корня
         let path = crate::get_configs_dir()?.join(filename);
 
         if !path.exists() {
@@ -227,7 +270,6 @@ impl VisheraConfig {
         let json: serde_json::Value = serde_json::from_str(&content)
             .map_err(|e| VisheraError::InvalidConfig(format!("Parse error {}: {}", filename, e)))?;
 
-        // В начале всегда добавляем базовые правила (DNS etc)
         let mut final_rules = vec![
             serde_json::json!({ "protocol": "dns", "outbound": "dns-out" }),
             serde_json::json!({

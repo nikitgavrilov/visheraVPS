@@ -3,7 +3,7 @@
 !include LogicLib.nsh
 
 !define APP_NAME "Vishera"
-!define COMPANY_NAME "Nikita" 
+!define COMPANY_NAME "VisheraLTD" 
 !define VERSION "0.1.0"
 
 Name "${APP_NAME}"

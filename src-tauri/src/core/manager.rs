@@ -1,4 +1,3 @@
-// src/core/manager.rs
 use serde::Serialize;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -33,8 +32,6 @@ pub struct VisheraStatus {
 
 impl From<ConnectionState> for VisheraStatus {
     fn from(state: ConnectionState) -> Self {
-        // Исправление ошибки заимствования:
-        // Мы извлекаем мета-данные, не потребляя переменную state сразу
         let (connected, running, pid, interface, diagnostics) = match &state {
             ConnectionState::Connected { pid, interface } => {
                 (true, true, Some(*pid), Some(interface.clone()), None)
@@ -59,7 +56,7 @@ impl From<ConnectionState> for VisheraStatus {
             connected,
             interface,
             diagnostics,
-            state, // Теперь безопасно передаем владение state в структуру
+            state,
         }
     }
 }
@@ -145,15 +142,17 @@ impl VisheraManager {
     ) -> Result<VisheraStatus, VisheraError> {
         self.performance_metrics.record_connection_attempt();
 
-        // 1. State update
+        // 1. Cleanup before start
+        self.stop_internal().await;
+        // Pause to let Wintun release interface (500ms is a safe bet for modern OS)
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        self.nuke_zombies().await;
+
+        // 2. State update
         {
             let mut w = self.state.write().await;
             *w = ConnectionState::Connecting;
         }
-
-        // 2. Atomic Stop & Cleanup
-        self.stop_internal().await;
-        self.nuke_zombies().await;
 
         // 3. Validation
         if !self.singbox_path.exists() {
@@ -163,8 +162,15 @@ impl VisheraManager {
         }
 
         log::info!("🚀 Starting mode: {:?}", mode);
+
+        // 4. DNS Pre-Resolve
+        if let Err(e) = config.resolve_server_ip().await {
+            log::warn!("⚠️ DNS Pre-resolve failed: {}, fallback to native", e);
+        }
+
         config.set_routing_mode(mode);
-        let json = match config.to_singbox_config().await {
+
+        let json_config = match config.to_singbox_config().await {
             Ok(j) => j,
             Err(e) => {
                 self.set_error(&e.to_string()).await;
@@ -173,34 +179,58 @@ impl VisheraManager {
             }
         };
 
-        // 4. Single spawn attempt with hard checks
-        match SingBoxProcess::spawn(&json, &self.singbox_path).await {
-            Ok(process) => {
-                let pid = process.pid;
-                log::info!("✅ Connected successfully! PID: {}", pid);
-                self.performance_metrics.record_successful_connection();
+        // 5. RETRY LOOP
+        // Attempt logic handles 'Stalled' processes now
+        let max_retries = 3;
+        let mut last_error = VisheraError::Other("Unknown start error".into());
 
-                let mut proc_guard = self.active_process.lock().await;
-                *proc_guard = Some(process);
+        for attempt in 1..=max_retries {
+            log::info!("🔄 Connection attempt {}/{}", attempt, max_retries);
 
-                let new_state = ConnectionState::Connected {
-                    pid,
-                    interface: TUN_INTERFACE.to_string(),
-                };
+            match SingBoxProcess::spawn(&json_config, &self.singbox_path).await {
+                Ok(process) => {
+                    let pid = process.pid;
+                    log::info!("✅ Connected successfully! PID: {}", pid);
+                    self.performance_metrics.record_successful_connection();
 
-                let mut w = self.state.write().await;
-                *w = new_state.clone();
+                    let mut proc_guard = self.active_process.lock().await;
+                    *proc_guard = Some(process);
 
-                return Ok(new_state.into());
-            }
-            Err(e) => {
-                log::error!("❌ Start failed: {}", e);
-                self.performance_metrics.record_failed_connection();
-                self.nuke_zombies().await;
-                self.set_error(&e.to_string()).await;
-                return Err(e);
+                    let new_state = ConnectionState::Connected {
+                        pid,
+                        interface: TUN_INTERFACE.to_string(),
+                    };
+
+                    let mut w = self.state.write().await;
+                    *w = new_state.clone();
+
+                    return Ok(new_state.into());
+                }
+                Err(e) => {
+                    log::warn!(
+                        "⚠️ Attempt {} failed: {}. Retrying logic triggered...",
+                        attempt,
+                        e
+                    );
+                    last_error = e;
+
+                    self.nuke_zombies().await;
+
+                    if attempt < max_retries {
+                        // Increase backoff slightly more to ensure clearance
+                        // Attempt 1 fails -> wait 1.5s -> Attempt 2
+                        // Attempt 2 fails -> wait 3.0s -> Attempt 3
+                        let backoff = attempt * 1500;
+                        tokio::time::sleep(Duration::from_millis(backoff as u64)).await;
+                    }
+                }
             }
         }
+
+        log::error!("❌ All connection attempts exhausted.");
+        self.performance_metrics.record_failed_connection();
+        self.set_error(&last_error.to_string()).await;
+        Err(last_error)
     }
 
     pub async fn stop(&self) -> Result<VisheraStatus, VisheraError> {
@@ -260,7 +290,7 @@ impl VisheraManager {
         .unwrap_or(false);
 
         if zombies_exist {
-            log::info!("⏳ Cleaned zombies, waiting 500ms...");
+            log::info!("⏳ Zombies cleared, waiting for OS cleanup...");
             tokio::time::sleep(Duration::from_millis(500)).await;
         }
     }
