@@ -397,11 +397,23 @@ pub fn run() {
     log::info!("🚀 Starting Vishera Tauri Application...");
 
     tauri::Builder::default()
+        // --- 1. SINGLE INSTANCE LOCK ---
+        // Если приложение уже запущено, этот callback сработает в ПЕРВОЙ инстанции,
+        // а вторая (текущая попытка запуска) сразу закроется.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            log::info!("Second instance launched. Focusing existing window.");
+            if let Some(window) = app.get_webview_window("main") {
+                // Важно: сначала show(), если окно свернуто в трей или скрыто
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        // -------------------------------
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_updater::Builder::new().build()) // <--- ИНИЦИАЛИЗАЦИЯ ПЛАГИНА
+        .plugin(tauri_plugin_updater::Builder::new().build()) 
         // --- TRAY AND WINDOW EVENTS SETUP ---
         .setup(|app| {
             tauri::async_runtime::block_on(async {
