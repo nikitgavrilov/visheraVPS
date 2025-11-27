@@ -1,7 +1,7 @@
 // C:\Projects\current\Vishera\src\hooks\useConnectionKey.ts
 
 import { useState, useCallback, useEffect, useRef } from "react"
-import { useNavigate } from "react-router-dom"
+import { useNavigate, useLocation } from "react-router-dom" // <--- 1. Добавили useLocation
 import { useAuth } from "./tauri/useAuth"
 import { useLocalStorageState } from "./useLocalStorage"
 
@@ -30,6 +30,7 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
   const attemptedAutoLoginRef = useRef<string | null>(null)
 
   const navigate = useNavigate()
+  const location = useLocation() // <--- 2. Инициализируем хук
   const { login, logout, user, isAuthenticated } = useAuth()
 
   // 1. Синхронизация полей (если уже залогинены)
@@ -120,6 +121,13 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
       attemptedAutoLoginRef.current = cleanKey
 
       sessionStorage.removeItem("skipLockScreen")
+
+      // <--- 3. УСЛОВНАЯ НАВИГАЦИЯ ---
+      // Если мы находимся на экране блокировки - идем на главную.
+      // Если на странице ввода ключа (в настройках) - остаемся на месте.
+      if (location.pathname === "/lock-screen") {
+        navigate("/")
+      }
     } catch (err) {
       // 3. ЕСЛИ ОШИБКА (Expired)
       console.error("Manual Login Failed:", err)
@@ -134,7 +142,7 @@ export const useConnectionKey = (): UseConnectionKeyReturn => {
     } finally {
       setIsLocalLoading(false)
     }
-  }, [tempKey, login, setStoredKey, navigate])
+  }, [tempKey, login, setStoredKey, navigate, location.pathname]) // <--- 4. Добавили location.pathname в зависимости
 
   // 4. ВЫХОД
   const handleLogout = useCallback(async () => {

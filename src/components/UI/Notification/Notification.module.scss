@@ -4,30 +4,20 @@
 .updaterSnackbar {
   background-color: var(--bg-color) !important; // Ваш цвет фона
   color: var(--text-color) !important;
-  
+
   // Аккуратная зеленая рамка
   border: 1px solid var(--green-color, #28a745) !important;
   border-radius: 12px !important;
 
   // Поднимаем тень для глубины
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35) !important;
-  
+
   font-family: inherit !important;
   font-weight: 500 !important;
-  
+
   // Уменьшили вертикальные паддинги, чтобы не было слишком жирно
   padding: 10px 14px !important;
   line-height: 1.4 !important;
-
-  // Адаптивная ширина для окна 390px
-  // Делаем отступы по бокам, чтобы не прилипало к краям
-  max-width: 360px !important; 
-  width: 90% !important;
-  
-  // Важный фикс для отступа от низа экрана (парящий эффект)
-  margin-bottom: 24px !important; 
-
-  transition: all 0.3s ease !important;
 
   // Выстраиваем контент внутри в ряд
   // Notistack создает структуру message + actions, мы выравниваем их Flex-ом
@@ -59,16 +49,16 @@
   color: #ffffff;
   border: none;
   // Компактный паддинг
-  padding: 6px 10px; 
+  padding: 6px 10px;
   border-radius: 6px;
   cursor: pointer;
-  
+
   font-family: inherit;
   font-weight: 600;
   font-size: 0.75rem; // Шрифт кнопок чуть меньше основного
-  
+
   transition: transform 0.1s, opacity 0.2s;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 
   &:hover {
     opacity: 0.9;
@@ -93,7 +83,7 @@
   border: 1px solid rgba(255, 255, 255, 0.2);
   color: var(--text-color);
   opacity: 0.7;
-  
+
   padding: 5px 10px;
   border-radius: 6px;
   cursor: pointer;
@@ -113,10 +103,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  
+
   font-size: 1.1rem;
   // Слегка подкрасим фон под иконкой
-  background: rgba(40, 167, 69, 0.15); 
+  background: rgba(40, 167, 69, 0.15);
   width: 28px;
   height: 28px;
   border-radius: 50%;
