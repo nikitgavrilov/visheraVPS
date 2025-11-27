@@ -436,8 +436,30 @@ pub fn run() {
                 .icon(app.default_window_icon().unwrap().clone())
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "quit" => {
-                        log::info!("🛑 Quit requested from Tray");
-                        app.exit(0);
+                        log::info!("🛑 Quit requested from Tray. Disconnecting VPN before exit...");
+                        let app_handle = app.clone();
+                        
+                        // Запускаем асинхронную задачу для корректного отключения
+                        tauri::async_runtime::spawn(async move {
+                            // 1. Попытка отключения VPN
+                            match quick_disconnect().await {
+                                Ok(_) => log::info!("✅ VPN disconnected successfully."),
+                                Err(e) => log::warn!("⚠️ Warning during disconnect on quit: {}", e),
+                            }
+
+                            // 2. Дополнительная защита: убеждаемся, что процесс Sing-box убит
+                            if is_backend_initialized() {
+                                let manager = get_vishera_manager();
+                                let manager_guard = manager.lock().await;
+                                if let Err(e) = manager_guard.force_cleanup().await {
+                                     log::error!("❌ Failed to force cleanup zombies: {}", e);
+                                }
+                            }
+                            
+                            // 3. Теперь безопасно закрываем приложение
+                            log::info!("👋 Exiting application now.");
+                            app_handle.exit(0);
+                        });
                     }
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {
