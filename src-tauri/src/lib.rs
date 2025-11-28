@@ -204,11 +204,8 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
     }
 
     // 3. Init State Managers
-
-    // --- ВАЖНОЕ ИЗМЕНЕНИЕ: Работаем через Московский API шлюз ---
     let api_url = "https://visheramoscowdb.com";
     let db_manager = Arc::new(DatabaseManager::new(api_url).await?);
-    // ------------------------------------------------------------
 
     let auth_manager = Arc::new(AuthManager::new(db_manager.clone()));
     let vishera_manager = Arc::new(Mutex::new(VisheraManager::new(singbox_path)));
@@ -237,7 +234,6 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
     let configs_dir = get_configs_dir()?;
     let target_path = configs_dir.join("custom_routing.json");
 
-    // Accumulators for matching items
     let mut matched_process_names = Vec::new();
     let mut matched_domains = Vec::new();
     let mut matched_suffixes = Vec::new();
@@ -250,24 +246,19 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
 
     if process_db_path.exists() {
         match fs::read_to_string(&process_db_path) {
-            Ok(content) => {
-                // Trying to parse { "rules": [...] }
-                match serde_json::from_str::<ProcessRoutingRoot>(&content) {
-                    Ok(root) => {
-                        process_db = root.rules;
-                        log::info!("📚 Loaded DB: {} defined services", process_db.len());
-                    }
-                    Err(e) => {
-                        log::error!("❌ JSON Parse error: {}", e);
-                    }
+            Ok(content) => match serde_json::from_str::<ProcessRoutingRoot>(&content) {
+                Ok(root) => {
+                    process_db = root.rules;
+                    log::info!("📚 Loaded DB: {} defined services", process_db.len());
                 }
-            }
+                Err(e) => {
+                    log::error!("❌ JSON Parse error: {}", e);
+                }
+            },
             Err(e) => log::error!("❌ IO Read Error: {}", e),
         }
     } else {
-        log::warn!(
-            "⚠️ process_routing.json NOT FOUND in AppData/configs. Only manual rules will apply."
-        );
+        log::warn!("⚠️ process_routing.json NOT FOUND. Only manual rules will apply.");
     }
 
     // 2. Match User Selections (Case Insensitive)
@@ -276,7 +267,6 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
             let search = requested_app.trim().to_lowercase();
 
             if let Some(item) = process_db.iter().find(|i| i.name.to_lowercase() == search) {
-                // Append all fields from DB
                 if !item.process_names.is_empty() {
                     matched_process_names.extend(item.process_names.clone());
                 }
@@ -292,7 +282,6 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
                 if !item.ip_cidrs.is_empty() {
                     matched_ip_cidrs.extend(item.ip_cidrs.clone());
                 }
-
                 log::info!(
                     "✅ Matched '{}' (Processes: {}, Suffixes: {})",
                     item.name,
@@ -301,7 +290,7 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
                 );
             } else {
                 log::warn!(
-                    "⚠️ GUI requested app '{}', but no rule found in DB.",
+                    "⚠️ GUI requested '{}', but no rule found in DB.",
                     requested_app
                 );
             }
@@ -332,18 +321,13 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
     matched_ip_cidrs.dedup();
 
     // --- LOGIC: DETECT YOUTUBE ---
-    // Нам нужно знать, выбран ли YouTube (через GUI или вручную),
-    // чтобы применить стабилизатор протокола (QUIC Block).
-    // Сами домены googlevideo.com подтянутся автоматически из process_routing.json.
     let youtube_detected = matched_domains.iter().any(|d| d.contains("youtube"))
         || matched_keywords.iter().any(|k| k.contains("youtube"));
 
     // 4. Build Rules Vector (Sing-box format)
     let mut rules = Vec::new();
 
-    // --- IMPROVEMENT 1: SYSTEM & LAN SAFETY GUARD (Всегда первое) ---
-    // Защищаем доступ к локалке (192.168.x.x) и системным службам Windows
-    // от случайного попадания в прокси.
+    // --- IMPROVEMENT 1: SYSTEM & LAN SAFETY GUARD ---
     rules.push(json!({
         "type": "logical",
         "mode": "or",
@@ -355,22 +339,18 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
     }));
 
     // --- IMPROVEMENT 2: YOUTUBE STABILIZER (Block QUIC) ---
-    // Если Ютуб обнаружен, блокируем протокол QUIC (UDP/443).
-    // Это заставляет браузер использовать TCP (HTTP/2), который работает
-    // гораздо стабильнее через VLESS/Reality без буферизации.
     if youtube_detected {
         log::info!("🛡️ YouTube Stability: Blocking UDP/443 (QUIC) to force TCP playback");
         rules.push(json!({
             "protocol": "udp",
             "port": 443,
-            // Применяем блокировку только к доменам гугла, чтобы не сломать другие UDP сервисы
             "domain_suffix": [".youtube.com", ".googlevideo.com", ".ggpht.com"],
             "domain_keyword": ["youtube", "googlevideo"],
             "outbound": "block"
         }));
     }
 
-    // Standard User Rules (Все, что набрано в GUI или подтянуто из process_routing.json)
+    // Standard User Rules
     if !matched_process_names.is_empty() {
         rules.push(json!({ "process_name": matched_process_names, "outbound": "proxy" }));
     }
@@ -388,9 +368,6 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
     }
 
     // --- IMPROVEMENT 3: UDP/VoIP/Game Helper ---
-    // Если есть правила (значит пользователь что-то настраивает),
-    // открываем STUN/TURN порты для работы звонков (Discord/TG) и игр.
-    // Это правило сработает, только если процесс не был System/svchost (см. Guard выше).
     if !rules.is_empty() {
         log::info!("🎮 Adding UDP/STUN helper rules for Voice and Games compatibility");
         rules.push(json!({
@@ -459,25 +436,21 @@ pub fn run() {
     log::info!("🚀 Starting Vishera Tauri Application...");
 
     tauri::Builder::default()
-        // --- 1. SINGLE INSTANCE LOCK ---
-        // Если приложение уже запущено, этот callback сработает в ПЕРВОЙ инстанции,
-        // а вторая (текущая попытка запуска) сразу закроется.
+        // --- SINGLE INSTANCE LOCK ---
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             log::info!("Second instance launched. Focusing existing window.");
             if let Some(window) = app.get_webview_window("main") {
-                // Важно: сначала show(), если окно свернуто в трей или скрыто
                 let _ = window.show();
                 let _ = window.set_focus();
             }
         }))
-        // -------------------------------
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        // --- TRAY AND WINDOW EVENTS SETUP ---
         .setup(|app| {
+            // 1. Инициализация БД и структур
             tauri::async_runtime::block_on(async {
                 match init_vishera_backend().await {
                     Ok(_) => log::info!("✅ Vishera backend initialized and ready"),
@@ -485,31 +458,48 @@ pub fn run() {
                 }
             });
 
-            // 1. Create Tray Menu
+            // 2. NEW: АВТОМАТИЧЕСКИЙ ЗАПУСК СКАНИРОВАНИЯ DNS В ФОНЕ
+            tauri::async_runtime::spawn(async move {
+                log::info!("🔄 [Startup] Launching background DNS auto-optimization...");
+                let tester = services::dns::DnsTester::new();
+                match tester.auto_configure_dns().await {
+                    Ok(result) => {
+                        log::info!("✅ [Startup] DNS optimized successfully!");
+                        log::info!(
+                            "   Best Proxy DNS (Secure): {:?}",
+                            result.best_secure.first()
+                        );
+                        log::info!("   Best Direct DNS (UDP):   {:?}", result.best_udp.first());
+                    }
+                    Err(e) => {
+                        log::warn!(
+                            "⚠️ [Startup] DNS Scan warning: {}. Using previous/fallback settings.",
+                            e
+                        );
+                    }
+                }
+            });
+
+            // 3. Setup Tray
             let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let show_i = MenuItem::with_id(app, "show", "Show", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_i, &quit_i])?;
 
-            // 2. Build Tray
-            // Note: We use the default app icon. Ensure your tauri.conf.json has icons configured.
             let _tray = TrayIconBuilder::new()
                 .menu(&menu)
-                .show_menu_on_left_click(false) // Right click -> Menu
+                .show_menu_on_left_click(false)
                 .icon(app.default_window_icon().unwrap().clone())
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "quit" => {
                         log::info!("🛑 Quit requested from Tray. Disconnecting VPN before exit...");
                         let app_handle = app.clone();
 
-                        // Запускаем асинхронную задачу для корректного отключения
                         tauri::async_runtime::spawn(async move {
-                            // 1. Попытка отключения VPN
                             match quick_disconnect().await {
                                 Ok(_) => log::info!("✅ VPN disconnected successfully."),
                                 Err(e) => log::warn!("⚠️ Warning during disconnect on quit: {}", e),
                             }
 
-                            // 2. Дополнительная защита: убеждаемся, что процесс Sing-box убит
                             if is_backend_initialized() {
                                 let manager = get_vishera_manager();
                                 let manager_guard = manager.lock().await;
@@ -518,7 +508,6 @@ pub fn run() {
                                 }
                             }
 
-                            // 3. Теперь безопасно закрываем приложение
                             log::info!("👋 Exiting application now.");
                             app_handle.exit(0);
                         });
@@ -537,7 +526,6 @@ pub fn run() {
                         ..
                     } = event
                     {
-                        // Toggle Window visibility on Left Click
                         let app = tray.app_handle();
                         if let Some(window) = app.get_webview_window("main") {
                             if window.is_visible().unwrap_or(false) {
@@ -553,15 +541,12 @@ pub fn run() {
 
             Ok(())
         })
-        // 3. Handle Window Close Event -> Hide instead of Kill
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                // Prevent the app from closing
                 window.hide().unwrap();
                 api.prevent_close();
             }
         })
-        // ------------------------------------
         .invoke_handler(tauri::generate_handler![
             api::commands::connect,
             api::commands::disconnect,

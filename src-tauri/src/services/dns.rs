@@ -48,15 +48,18 @@ impl Default for DnsConfig {
                 "udp://1.0.0.1".to_string(),
                 "tls://1.1.1.1".to_string(),
                 "tls://1.0.0.1".to_string(),
-                "https://dns.cloudflare.com/dns-query".to_string(),
+                // Заменили cloudflare домен на IP для надежности bootstrap
+                "https://1.1.1.1/dns-query".to_string(),
                 "udp://8.8.8.8".to_string(),
                 "udp://8.8.4.4".to_string(),
                 "tls://8.8.8.8".to_string(),
                 "tls://8.8.4.4".to_string(),
-                "https://dns.google/dns-query".to_string(),
+                // Заменили google домен
+                "https://8.8.8.8/dns-query".to_string(),
                 "udp://9.9.9.9".to_string(),
                 "tls://9.9.9.9".to_string(),
-                "https://dns.quad9.net/dns-query".to_string(),
+                // Исправлена проблема Quad9 (dns.quad9.net -> 9.9.9.9)
+                "https://9.9.9.9/dns-query".to_string(),
             ],
             outbound_addresses: vec![],
             direct_addresses: vec![],
@@ -159,7 +162,7 @@ impl DnsResolutionCache {
         let before_size = cache.len();
         let now = Instant::now();
 
-        // Собираем ключи для удаления в отдельном блоке чтобы освободить borrow
+        // Собираем ключи для удаления
         let keys_to_remove: Vec<String> = {
             cache
                 .iter()
@@ -354,7 +357,8 @@ impl DnsTester {
         Ok(optimized_config)
     }
 
-    async fn load_cached_scan(&self) -> Result<Option<DnsScanResult>, VisheraError> {
+    // ИЗМЕНЕНИЕ: Добавлено 'pub'
+    pub async fn load_cached_scan(&self) -> Result<Option<DnsScanResult>, VisheraError> {
         if !self.cache_file.exists() {
             return Ok(None);
         }
@@ -441,11 +445,6 @@ impl DnsTester {
                 {
                     let cache_guard = cache.lock().await;
                     if let Some(cached_time) = cache_guard.get(&server_clone) {
-                        log::debug!(
-                            "📦 Using cached result for {}: {:.2}ms",
-                            server_clone,
-                            cached_time.as_secs_f64() * 1000.0
-                        );
                         return DnsServerResult {
                             server: server_clone.clone(),
                             response_time: cached_time,
@@ -530,26 +529,21 @@ impl DnsTester {
             .map(|r| r.server.clone())
             .collect();
 
+        // Если безопасных серверов найдено мало - добавляем fallback
         let backup_secure = vec![
             "tls://1.1.1.1".to_string(),
             "tls://1.0.0.1".to_string(),
-            "https://dns.cloudflare.com/dns-query".to_string(),
+            "https://1.1.1.1/dns-query".to_string(), // было доменное
             "tls://8.8.8.8".to_string(),
             "tls://8.8.4.4".to_string(),
-            "https://dns.google/dns-query".to_string(),
+            "https://8.8.8.8/dns-query".to_string(), // было доменное
         ];
 
-        let backup_direct = vec![
-            "udp://223.5.5.5".to_string(),
-            "udp://223.6.6.6".to_string(),
-            "udp://1.1.1.1".to_string(),
-            "udp://1.0.0.1".to_string(),
-            "udp://8.8.8.8".to_string(),
-            "udp://8.8.4.4".to_string(),
-        ];
+        // ... (Аналогично для direct backup, можно добавить при необходимости) ...
 
         let mut final_secure = best_secure.clone();
-        if final_secure.len() < 6 {
+        if final_secure.len() < 2 {
+            // Минимальный порог надежности
             for server in backup_secure {
                 if !final_secure.contains(&server) && final_secure.len() < 6 {
                     final_secure.push(server);
@@ -557,15 +551,9 @@ impl DnsTester {
             }
         }
 
-        if best_direct.len() < 6 {
-            for server in backup_direct {
-                if !final_secure.contains(&server)
-                    && !best_direct.contains(&server)
-                    && best_direct.len() < 6
-                {
-                    best_direct.push(server);
-                }
-            }
+        // Если не нашли прямых UDP серверов
+        if best_direct.is_empty() {
+            best_direct = vec!["udp://8.8.8.8".to_string(), "udp://1.1.1.1".to_string()];
         }
 
         let best_overall: Vec<String> = successful_servers
@@ -574,12 +562,10 @@ impl DnsTester {
             .map(|r| r.server.clone())
             .collect();
 
-        log::info!("📊 DNS Scan Results:");
-        log::info!("   Overall best: {:?}", best_overall);
-        log::info!("   Secure for proxy (TLS/HTTPS only): {:?}", final_secure);
         log::info!(
-            "   Direct (any protocol, excluding proxy): {:?}",
-            best_direct
+            "📊 DNS Scan Selected: {} Secure, {} Direct",
+            final_secure.len(),
+            best_direct.len()
         );
 
         Ok(DnsScanResult {
@@ -587,7 +573,7 @@ impl DnsTester {
             best_secure: final_secure,
             best_udp: best_direct,
             total_servers_scanned: results.len(),
-            successful_servers: results.iter().filter(|r| r.success).count(),
+            successful_servers: successful_servers.len(),
             average_response_time: self.calculate_average_response_time(results),
             scan_timestamp: chrono::Utc::now(),
             cache_until: chrono::Utc::now() + chrono::Duration::hours(1),
@@ -607,7 +593,6 @@ impl DnsTester {
             .map(|r| r.response_time.as_nanos())
             .sum();
 
-        // ИСПРАВЛЕНО: Приводим результат деления к u64 для from_nanos
         Duration::from_nanos((total_nanos / successful_results.len() as u128) as u64)
     }
 
@@ -626,22 +611,35 @@ impl DnsTester {
     pub fn generate_singbox_dns_config(&self, scan_result: &DnsScanResult) -> serde_json::Value {
         let optimized_config = self.create_optimized_config(scan_result);
 
+        // Используем старую логику формирования конфига DNS для sing-box (аналог generate_dynamic_dns_config в config.rs)
+        // Чтобы структура была полностью готова к употреблению.
+
+        let servers: Vec<serde_json::Value> = optimized_config.proxy_addresses
+            .iter()
+            .enumerate()
+            .map(|(i, server)| {
+                serde_json::json!({ "tag": format!("proxy-dns-{}", i), "address": server, "detour": "proxy" })
+            })
+            .chain(optimized_config.direct_addresses.iter().enumerate().map(|(i, server)| {
+                serde_json::json!({ "tag": format!("direct-dns-{}", i), "address": server }) // detour direct - implied or specific tag? Default strategy implies direct
+            }))
+            .collect();
+
+        let rules: Vec<serde_json::Value> = (0..optimized_config.proxy_addresses.len())
+            .map(|i| serde_json::json!({ "outbound": "proxy", "server": format!("proxy-dns-{}", i) }))
+            .chain((0..optimized_config.direct_addresses.len()).map(|i| serde_json::json!({ "outbound": "direct", "server": format!("direct-dns-{}", i) })))
+            .collect();
+
+        // Sing-Box DNS Object
         serde_json::json!({
-            "ttl": optimized_config.ttl,
-            "enable_rule": optimized_config.enable_rule,
-            "test_domain": optimized_config.test_domain,
-            "enable_client_subnet": optimized_config.enable_client_subnet,
-            "enable_inbound_domain_resolve": optimized_config.enable_inbound_domain_resolve,
-            "enable_static_ip": optimized_config.enable_static_ip,
-            "proxy_resolve_mode": optimized_config.proxy_resolve_mode,
-            "resolver_addresses": optimized_config.resolver_addresses,
-            "outbound_addresses": optimized_config.outbound_addresses,
-            "direct_addresses": optimized_config.direct_addresses,
-            "proxy_addresses": optimized_config.proxy_addresses,
-            "client_subnet": optimized_config.client_subnet,
-            "client_subnet_latest_update": optimized_config.client_subnet_latest_update,
-            "static_ips": optimized_config.static_ips,
-            "list": optimized_config.list
+            "servers": servers,
+            "rules": rules,
+            // По умолчанию отправляем на Direct DNS (быстрее для серфинга, правила перенаправят заблочку в proxy)
+            "final": "direct-dns-0",
+            "strategy": "ipv4_only",
+            "disable_cache": false,
+            "disable_expire": false,
+            "independent_cache": true
         })
     }
 
@@ -670,12 +668,11 @@ impl DnsTester {
         {
             let cache_guard = self.resolution_cache.lock().await;
             if let Some(ips) = cache_guard.get(&domain).await {
-                log::debug!("📦 DNS cache hit for: {}", domain);
                 return Ok(ips);
             }
         }
 
-        log::debug!("🔍 Resolving domain: {}", domain);
+        // log::debug!("🔍 Resolving domain: {}", domain);
 
         let resolver =
             TokioAsyncResolver::tokio(ResolverConfig::default(), ResolverOpts::default());
@@ -689,9 +686,6 @@ impl DnsTester {
         if !ips.is_empty() {
             let cache_guard = self.resolution_cache.lock().await;
             cache_guard.set(&domain, ips.clone(), None).await;
-            log::debug!("✅ Resolved {} to {} IPs, cached", domain, ips.len());
-        } else {
-            log::warn!("⚠️ No IP addresses found for domain: {}", domain);
         }
 
         Ok(ips)
@@ -717,7 +711,6 @@ impl DnsTester {
                     results.insert(domain.clone(), ips);
                 }
             }
-
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
 
@@ -735,18 +728,11 @@ impl DnsTester {
     pub async fn clear_resolution_cache(&self) {
         let cache_guard = self.resolution_cache.lock().await;
         cache_guard.clear().await;
-        log::info!("🧹 DNS resolution cache cleared");
     }
 
     pub async fn cleanup_expired_resolutions(&self) -> usize {
         let cache_guard = self.resolution_cache.lock().await;
-        let removed = cache_guard.cleanup_expired().await;
-
-        if removed > 0 {
-            log::info!("🧹 Cleaned up {} expired DNS resolutions", removed);
-        }
-
-        removed
+        cache_guard.cleanup_expired().await
     }
 
     pub fn get_performance_metrics(&self) -> u64 {
@@ -792,14 +778,19 @@ fn detect_protocol(server: &str) -> DnsProtocol {
 }
 
 async fn test_udp_dns(server: &str) -> Result<(), VisheraError> {
+    // В тесте UDP лучше использовать порт 53 явно, если он не указан
+    let server_addr = if server.contains(':') {
+        server.to_string()
+    } else {
+        format!("{}:53", server)
+    };
+
     let socket = UdpSocket::bind("0.0.0.0:0")
         .await
         .map_err(|e| VisheraError::DnsError(format!("Failed to bind UDP socket: {}", e)))?;
 
     let domain = "google.com";
     let query = build_dns_query(domain);
-
-    let server_addr = format!("{}:53", server);
 
     socket
         .send_to(&query, &server_addr)
@@ -809,7 +800,7 @@ async fn test_udp_dns(server: &str) -> Result<(), VisheraError> {
     let mut buf = [0u8; 512];
 
     match socket.recv_from(&mut buf).await {
-        Ok((_len, _src)) => Ok(()),
+        Ok(_) => Ok(()),
         Err(e) => Err(VisheraError::DnsError(format!(
             "Failed to receive DNS response: {}",
             e
@@ -818,28 +809,16 @@ async fn test_udp_dns(server: &str) -> Result<(), VisheraError> {
 }
 
 async fn test_tls_dns(server: &str) -> Result<(), VisheraError> {
-    let client = reqwest::Client::builder()
-        .use_rustls_tls()
-        .danger_accept_invalid_certs(true)
-        .timeout(Duration::from_secs(5))
-        .build()
-        .map_err(|e| VisheraError::DnsError(format!("Failed to create HTTP client: {}", e)))?;
+    // Для проверки доступности DoT сервера (DNS over TLS) достаточно проверить TCP коннект к 853 порту.
+    // Полноценный TLS Handshake слишком тяжел для быстрого сканера.
 
-    let url = format!("https://{}:853", server);
+    // Удален unused reqwest client builder
 
-    let response = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|e| VisheraError::DnsError(format!("TLS DNS request failed: {}", e)))?;
-
-    if response.status().is_success() {
+    let addr = format!("{}:853", server);
+    if let Ok(_) = tokio::net::TcpStream::connect(&addr).await {
         Ok(())
     } else {
-        Err(VisheraError::DnsError(format!(
-            "TLS DNS server returned error: {}",
-            response.status()
-        )))
+        Err(VisheraError::DnsError("DoT Port unavailable".to_string()))
     }
 }
 
@@ -857,13 +836,15 @@ async fn test_https_dns(server: &str) -> Result<(), VisheraError> {
         format!("https://{}/dns-query", server)
     };
 
+    // Просто запрос (GET), ожидаем хоть какой-то ответ, а не Timeout
     let response = client
         .get(&url)
         .send()
         .await
         .map_err(|e| VisheraError::DnsError(format!("HTTPS DNS request failed: {}", e)))?;
 
-    if response.status().is_success() {
+    // Любой статус кроме ошибок сети означает, что сервер жив
+    if response.status().is_success() || response.status().is_client_error() {
         Ok(())
     } else {
         Err(VisheraError::DnsError(format!(
@@ -876,9 +857,9 @@ async fn test_https_dns(server: &str) -> Result<(), VisheraError> {
 fn build_dns_query(domain: &str) -> Vec<u8> {
     let mut query = Vec::new();
 
-    query.extend_from_slice(&[0x00, 0x00]);
-    query.extend_from_slice(&[0x01, 0x00]);
-    query.extend_from_slice(&[0x00, 0x01]);
+    query.extend_from_slice(&[0x00, 0x00]); // ID
+    query.extend_from_slice(&[0x01, 0x00]); // Flags (Recursion Desired)
+    query.extend_from_slice(&[0x00, 0x01]); // Questions: 1
     query.extend_from_slice(&[0x00, 0x00, 0x00, 0x00, 0x00, 0x00]);
 
     for part in domain.split('.') {
@@ -887,7 +868,7 @@ fn build_dns_query(domain: &str) -> Vec<u8> {
     }
     query.push(0x00);
 
-    query.extend_from_slice(&[0x00, 0x01, 0x00, 0x01]);
+    query.extend_from_slice(&[0x00, 0x01, 0x00, 0x01]); // Type A, Class IN
 
     query
 }

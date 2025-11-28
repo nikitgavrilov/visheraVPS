@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use url::Url;
 
-// Статические строки для fallback конфигурации
+// Статические строки для fallback конфигурации (на случай, если сканнер еще ни разу не запускался)
 static FALLBACK_DIRECT_SERVERS: &[&str] = &[
     "udp://223.5.5.5",
     "udp://223.6.6.6",
@@ -145,56 +145,76 @@ impl VisheraConfig {
 
         outbound.insert("tls".to_string(), serde_json::Value::Object(tls));
 
-        // Исправлено имя переменной на _dns_tester для подавления unused variable
-        let _dns_tester = DnsTester::new();
-        // Normally await result, using default for construct
-        let dns_scan_result = None;
+        // =========================================================================
+        // ЛОГИКА АВТОМАТИЧЕСКОГО ПРИМЕНЕНИЯ DNS СКАНЕРА
+        // =========================================================================
+        let mut loaded_dns_config = None;
+        let mut loaded_scan_result = None;
+
+        let dns_tester = DnsTester::new();
+
+        match dns_tester.load_cached_scan().await {
+            Ok(Some(scan)) => {
+                // ИЗМЕНЕНИЕ: Не блокируем использование конфига, даже если он старый (expired).
+                // "Лучше старый хороший конфиг, чем дефолтный".
+                let status_msg = if scan.is_cache_valid() {
+                    format!(
+                        "Fresh (Expires in {} min)",
+                        (scan.cache_until - chrono::Utc::now()).num_minutes()
+                    )
+                } else {
+                    "Expired (Using 'Stale' cache mode)".to_string()
+                };
+
+                log::info!(
+                    "⚡ Auto-DNS Config Loaded: {} | Best: {:?}",
+                    status_msg,
+                    scan.best_overall.first()
+                );
+
+                // Применяем в любом случае, если файл распарсился
+                loaded_dns_config = Some(dns_tester.generate_singbox_dns_config(&scan));
+                loaded_scan_result = Some(scan);
+            }
+            Ok(None) => {
+                log::info!("ℹ️ No DNS scan results found (Cache empty). Using fallback.");
+            }
+            Err(e) => {
+                log::warn!("⚠️ DNS Cache Read Error: {}", e);
+            }
+        }
+        // =========================================================================
 
         Ok(VisheraConfig {
             proxy: serde_json::Value::Object(outbound),
             routing_mode: RoutingMode::Global,
             rule_set_path: Some("custom_routing_ru.json".to_string()),
             custom_rule_set_path: Some("custom_routing.json".to_string()),
-            dns_config: None,
-            dns_scan_result,
+            dns_config: loaded_dns_config,
+            dns_scan_result: loaded_scan_result,
         })
     }
 
-    /// Резолвит адрес сервера (vless) в IPv4.
-    /// Ускоряет подключение, пропуская системный/внутренний резолвер Sing-box.
+    /// Резолвит адрес сервера (vless) в IPv4 для ускорения старта.
     pub async fn resolve_server_ip(&mut self) -> Result<(), String> {
         if let Some(obj) = self.proxy.as_object_mut() {
             if let Some(server_val) = obj.get("server").and_then(|v| v.as_str()) {
                 let host = server_val.to_string();
-
-                // Пропускаем, если это уже IP (v4 или v6)
                 if host.parse::<std::net::IpAddr>().is_ok() {
                     return Ok(());
                 }
 
                 log::info!("⚡ Pre-resolving server address: {}", host);
 
-                // Используем стандартный Tokio Resolver
-                // Примечание: Порт 443 указан фиктивно для лукапа, нам нужен только IP
                 match tokio::net::lookup_host(format!("{}:443", host)).await {
                     Ok(mut addrs) => {
-                        // Предпочитаем IPv4
                         if let Some(socket_addr) = addrs.find(|addr| addr.is_ipv4()) {
                             let ip = socket_addr.ip().to_string();
                             log::info!("✅ Resolved {} -> {}", host, ip);
-
-                            // Сохраняем IP в конфиг
                             obj.insert("server".to_string(), serde_json::Value::String(ip));
-                        } else {
-                            // Если только IPv6 или пусто - оставляем как есть, пусть Sing-box разбирается
-                            log::warn!(
-                                "DNS lookup finished, but no preferred IPv4 found for {}",
-                                host
-                            );
                         }
                     }
                     Err(e) => {
-                        // Возвращаем ошибку, менеджер ее залогирует, но продолжит (soft fail)
                         return Err(format!("Lookup failed for {}: {}", host, e));
                     }
                 }
@@ -218,11 +238,18 @@ impl VisheraConfig {
             }
         };
 
+        // --- ГЕНЕРАЦИЯ DNS БЛОКА ---
+        // Используем загруженный конфиг (свежий или "протухший")
         let dns_block = if let Some(dc) = &self.dns_config {
-            self.generate_dynamic_dns_config(dc)
+            if dc.get("servers").is_some() {
+                dc.clone()
+            } else {
+                self.generate_dynamic_dns_config(dc)
+            }
         } else {
             self.generate_fallback_dns_config()
         };
+        // --------------------------
 
         let config = serde_json::json!({
             "log": { "level": "info", "timestamp": true },
@@ -230,11 +257,11 @@ impl VisheraConfig {
             "inbounds": [{
                 "type": "tun", "tag": "tun-in",
                 "interface_name": TUN_INTERFACE,
-                "mtu": TUN_MTU, // ВНИМАНИЕ: Здесь 9000, как вы и просили (из constants.rs)
+                "mtu": TUN_MTU,
                 "inet4_address": INET4_ADDRESS,
                 "strict_route": true, "sniff": true, "auto_route": true,
                 "domain_strategy": "ipv4_only",
-                "stack": "gvisor", // ВНИМАНИЕ: gvisor
+                "stack": "gvisor",
                 "endpoint_independent_nat": true, "sniff_override_destination": true
             }],
             "outbounds": [
@@ -307,7 +334,8 @@ impl VisheraConfig {
                 {"outbound":"direct","server":"local"},
                 {"outbound":"proxy","server":"remote"}
             ],
-            "final": "local"
+            "final": "local",
+            "strategy": "ipv4_only"
         })
     }
 
