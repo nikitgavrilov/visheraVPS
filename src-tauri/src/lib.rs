@@ -319,9 +319,58 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
         matched_ip_cidrs.extend(req.ip_cidrs);
     }
 
+    // --- Deduplication & Cleanup ---
+    matched_process_names.sort();
+    matched_process_names.dedup();
+    matched_domains.sort();
+    matched_domains.dedup();
+    matched_suffixes.sort();
+    matched_suffixes.dedup();
+    matched_keywords.sort();
+    matched_keywords.dedup();
+    matched_ip_cidrs.sort();
+    matched_ip_cidrs.dedup();
+
+    // --- LOGIC: DETECT YOUTUBE ---
+    // Нам нужно знать, выбран ли YouTube (через GUI или вручную),
+    // чтобы применить стабилизатор протокола (QUIC Block).
+    // Сами домены googlevideo.com подтянутся автоматически из process_routing.json.
+    let youtube_detected = matched_domains.iter().any(|d| d.contains("youtube"))
+        || matched_keywords.iter().any(|k| k.contains("youtube"));
+
     // 4. Build Rules Vector (Sing-box format)
     let mut rules = Vec::new();
 
+    // --- IMPROVEMENT 1: SYSTEM & LAN SAFETY GUARD (Всегда первое) ---
+    // Защищаем доступ к локалке (192.168.x.x) и системным службам Windows
+    // от случайного попадания в прокси.
+    rules.push(json!({
+        "type": "logical",
+        "mode": "or",
+        "rules": [
+             { "ip_is_private": true },
+             { "process_name": ["svchost.exe", "System", "ntoskrnl.exe", "lsass.exe", "wininit.exe", "services.exe", "csrss.exe", "explorer.exe"] }
+        ],
+        "outbound": "direct"
+    }));
+
+    // --- IMPROVEMENT 2: YOUTUBE STABILIZER (Block QUIC) ---
+    // Если Ютуб обнаружен, блокируем протокол QUIC (UDP/443).
+    // Это заставляет браузер использовать TCP (HTTP/2), который работает
+    // гораздо стабильнее через VLESS/Reality без буферизации.
+    if youtube_detected {
+        log::info!("🛡️ YouTube Stability: Blocking UDP/443 (QUIC) to force TCP playback");
+        rules.push(json!({
+            "protocol": "udp",
+            "port": 443,
+            // Применяем блокировку только к доменам гугла, чтобы не сломать другие UDP сервисы
+            "domain_suffix": [".youtube.com", ".googlevideo.com", ".ggpht.com"],
+            "domain_keyword": ["youtube", "googlevideo"],
+            "outbound": "block"
+        }));
+    }
+
+    // Standard User Rules (Все, что набрано в GUI или подтянуто из process_routing.json)
     if !matched_process_names.is_empty() {
         rules.push(json!({ "process_name": matched_process_names, "outbound": "proxy" }));
     }
@@ -338,9 +387,10 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
         rules.push(json!({ "ip_cidr": matched_ip_cidrs, "outbound": "proxy" }));
     }
 
-    // --- NEW: UDP/VoIP/Game Ports Fix ---
-    // Добавляем это правило автоматически, если сформирован хотя бы один маршрут в прокси.
-    // Это чинит голосовые чаты (Discord/TG/WhatsApp) и матчинг в играх (Steam/Apex/CoD).
+    // --- IMPROVEMENT 3: UDP/VoIP/Game Helper ---
+    // Если есть правила (значит пользователь что-то настраивает),
+    // открываем STUN/TURN порты для работы звонков (Discord/TG) и игр.
+    // Это правило сработает, только если процесс не был System/svchost (см. Guard выше).
     if !rules.is_empty() {
         log::info!("🎮 Adding UDP/STUN helper rules for Voice and Games compatibility");
         rules.push(json!({
