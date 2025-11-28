@@ -338,6 +338,18 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
         rules.push(json!({ "ip_cidr": matched_ip_cidrs, "outbound": "proxy" }));
     }
 
+    // --- NEW: UDP/VoIP/Game Ports Fix ---
+    // Добавляем это правило автоматически, если сформирован хотя бы один маршрут в прокси.
+    // Это чинит голосовые чаты (Discord/TG/WhatsApp) и матчинг в играх (Steam/Apex/CoD).
+    if !rules.is_empty() {
+        log::info!("🎮 Adding UDP/STUN helper rules for Voice and Games compatibility");
+        rules.push(json!({
+            "protocol": "udp",
+            "port": [3478, 3479, 3480, 5349, 5350, 49152, 65535],
+            "outbound": "proxy"
+        }));
+    }
+
     // 5. Write Final JSON
     let output_json = json!({
         "route_rules": rules,
@@ -413,7 +425,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_updater::Builder::new().build()) 
+        .plugin(tauri_plugin_updater::Builder::new().build())
         // --- TRAY AND WINDOW EVENTS SETUP ---
         .setup(|app| {
             tauri::async_runtime::block_on(async {
@@ -438,7 +450,7 @@ pub fn run() {
                     "quit" => {
                         log::info!("🛑 Quit requested from Tray. Disconnecting VPN before exit...");
                         let app_handle = app.clone();
-                        
+
                         // Запускаем асинхронную задачу для корректного отключения
                         tauri::async_runtime::spawn(async move {
                             // 1. Попытка отключения VPN
@@ -452,10 +464,10 @@ pub fn run() {
                                 let manager = get_vishera_manager();
                                 let manager_guard = manager.lock().await;
                                 if let Err(e) = manager_guard.force_cleanup().await {
-                                     log::error!("❌ Failed to force cleanup zombies: {}", e);
+                                    log::error!("❌ Failed to force cleanup zombies: {}", e);
                                 }
                             }
-                            
+
                             // 3. Теперь безопасно закрываем приложение
                             log::info!("👋 Exiting application now.");
                             app_handle.exit(0);

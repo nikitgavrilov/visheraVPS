@@ -2,80 +2,146 @@
   "rules": [
     {
       "name": "Discord",
-      "process_names": ["Discord.exe", "updater.exe", "DiscordHookHelper.exe", "squirrel.exe", "Update.exe", "DiscordCanary.exe", "DiscordPTB.exe"],
-      "domains": ["discord.com", "discordapp.com", "discordapp.net", "discord.gg", "discord.gift", "discord.media", "discord.new", "discord.store", "discord.tools", "discordstatus.com", "cdn.discordapp.com", "discordapp.io", "discordcdn.com", "updates.discord.com", "gateway.discord.gg", "media.discordapp.net", "images-ext-1.discordapp.net", "discord.app", "dl.discordapp.net", "voice.discord.gg", "status.discord.com"],
-      "domain_suffixes": [".discord.com", ".discordapp.com", ".discordapp.net"],
+      "process_names": [
+        "Discord.exe", "updater.exe", "DiscordHookHelper.exe", 
+        "squirrel.exe", "Update.exe", "DiscordCanary.exe", 
+        "DiscordPTB.exe", "discord"
+      ],
+      "domains": [
+        "discord.com", "discordapp.com", "discordapp.net", 
+        "discord.gg", "discord.gift", "discord.media", "discord.new", 
+        "discord.store", "discord.tools", "discordstatus.com", 
+        "cdn.discordapp.com", "discordapp.io", "discordcdn.com", 
+        "updates.discord.com", "gateway.discord.gg", "media.discordapp.net", 
+        "images-ext-1.discordapp.net", "discord.app", "dl.discordapp.net", 
+        "voice.discord.gg", "status.discord.com", "dis.gd", "discord.dev"
+      ],
+      "domain_suffixes": [
+        ".discord.com", ".discordapp.com", ".discordapp.net", ".discord.gg", ".discordcdn.com"
+      ],
       "domain_keywords": ["discord"],
       "ip_cidrs": []
     },
     {
       "name": "Telegram",
       "process_names": ["Telegram.exe", "telegram.exe", "Telegram Desktop.exe"],
-      "domains": ["telegram.org", "t.me", "telegram.me", "telesco.pe", "web.telegram.org", " Telegram.org", " Telegram.me", " Telegram.com"],
-      "domain_suffixes": [".telegram.org", ".t.me", ".telegram.me"],
+      "domains": [
+        "telegram.org", "t.me", "telegram.me", "telesco.pe", 
+        "web.telegram.org", "telegram.dog", "core.telegram.org"
+      ],
+      "domain_suffixes": [".telegram.org", ".t.me", ".telegram.me", ".telesco.pe"],
       "domain_keywords": ["telegram"],
       "ip_cidrs": []
     },
     {
       "name": "Instagram",
       "process_names": [],
-      "domains": ["instagram.com", "instagram.net", "cdninstagram.com"],
-      "domain_suffixes": [".instagram.com", ".instagram.net"],
+      "domains": [
+        "instagram.com", "instagram.net", "cdninstagram.com", 
+        "imagedelivery.net", "licdn.com"
+      ],
+      "domain_suffixes": [
+        ".instagram.com", ".instagram.net", ".cdninstagram.com", ".fbcdn.net"
+      ],
       "domain_keywords": ["instagram"],
       "ip_cidrs": []
     },
     {
       "name": "X",
       "process_names": [],
-      "domains": ["twitter.com", "twimg.com", "t.co", "twitterinc.com", "x.com"],
-      "domain_suffixes": [".twitter.com", ".x.com"],
+      "domains": [
+        "twitter.com", "twimg.com", "t.co", "twitterinc.com", "x.com", 
+        "video.twimg.com", "pbs.twimg.com", "ton.twimg.com", "abs.twimg.com"
+      ],
+      "domain_suffixes": [
+        ".twitter.com", ".x.com", ".twimg.com", ".t.co"
+      ],
       "domain_keywords": ["twitter", "x"],
       "ip_cidrs": []
     },
     {
       "name": "YouTube",
       "process_names": [],
-      "domains": ["youtube.com", "youtu.be", "googlevideo.com", "youtubei.googleapis.com", "ytimg.com", "youtube-nocookie.com", "youtube-ui.l.google.com", "yt-video-upload.l.google.com", "wide-youtube.l.google.com", "youtubekids.com", "yt3.ggpht.com", "i.ytimg.com", "s.ytimg.com", "www.youtube.com", "m.youtube.com", "youtube.googleapis.com"],
-      "domain_suffixes": [".youtube.com", ".youtube-nocookie.com", ".youtubekids.com"],
-      "domain_keywords": ["youtube"],
+      "domains": [
+        "youtube.com", "youtu.be", "googlevideo.com", "youtubei.googleapis.com", 
+        "ytimg.com", "youtube-nocookie.com", "youtube-ui.l.google.com", 
+        "yt-video-upload.l.google.com", "wide-youtube.l.google.com", 
+        "youtubekids.com", "yt3.ggpht.com", "i.ytimg.com", "s.ytimg.com", 
+        "www.youtube.com", "m.youtube.com", "youtube.googleapis.com", 
+        "nhacmp3youtube.com"
+      ],
+      "domain_suffixes": [
+        ".youtube.com", ".googlevideo.com", ".ytimg.com", ".ggpht.com", 
+        ".youtu.be", ".youtube-nocookie.com", ".youtubekids.com"
+      ],
+      "domain_keywords": ["youtube", "googlevideo"],
       "ip_cidrs": []
     },
     {
       "name": "Steam",
-      "process_names": ["steam.exe", "steamwebhelper.exe", "steamerrorreporer.exe"],
-      "domains": ["steamcommunity.com", "steamstore.com", "steampowered.com", "steamcontent.com", "steamgames.com", "steam-chat.com", "steam-chat.eu", "steam-chat.jp", "steam-chat.kr", "steam-chat.cn", "steam-chat.us", "steam-chat.sa"],
-      "domain_suffixes": [".steamcommunity.com", ".steampowered.com", ".steamcontent.com"],
+      "process_names": [
+        "steam.exe", "steamwebhelper.exe", "steamerrorreporter.exe", 
+        "GameOverlayUI.exe"
+      ],
+      "domains": [
+        "steamcommunity.com", "steamstore.com", "steampowered.com", 
+        "steamcontent.com", "steamgames.com", "steam-chat.com", "steamstatic.com", 
+        "steamusercontent.com"
+      ],
+      "domain_suffixes": [
+        ".steamcommunity.com", ".steampowered.com", ".steamcontent.com", 
+        ".steamstatic.com", ".steamusercontent.com"
+      ],
       "domain_keywords": ["steam"],
       "ip_cidrs": []
     },
     {
       "name": "Spotify",
-      "process_names": ["Spotify.exe", "SpotifyLauncher.exe"],
-      "domains": ["spotify.com", "scdn.co", "spotifycdn.com", "spotifycdn.net", "spotilocal.com", "spotifyjobs.com"],
-      "domain_suffixes": [".spotify.com"],
+      "process_names": ["Spotify.exe", "SpotifyLauncher.exe", "SpotifyMigrator.exe"],
+      "domains": [
+        "spotify.com", "scdn.co", "spotifycdn.com", "spotifycdn.net", 
+        "spotilocal.com", "spotifyjobs.com", "audio-ak-spotify-com.akamaized.net", 
+        "heads-fa.spotify.com", "ap.spotify.com"
+      ],
+      "domain_suffixes": [
+        ".spotify.com", ".spotifycdn.com", ".scdn.co", ".spotifycdn.net"
+      ],
       "domain_keywords": ["spotify"],
       "ip_cidrs": []
     },
     {
       "name": "TikTok",
       "process_names": [],
-      "domains": ["tiktok.com", "tiktokcdn.com", "tiktokv.com", "musical.ly"],
-      "domain_suffixes": [".tiktok.com"],
+      "domains": [
+        "tiktok.com", "tiktokcdn.com", "tiktokv.com", "musical.ly", 
+        "tiktokcdn-us.com", "ibytedtos.com", "ipstatp.com", "byteoversea.com"
+      ],
+      "domain_suffixes": [
+        ".tiktok.com", ".tiktokcdn.com", ".tiktokv.com", ".musical.ly", ".byteoversea.com"
+      ],
       "domain_keywords": ["tiktok"],
       "ip_cidrs": []
     },
     {
       "name": "Twitch",
-      "process_names": [],
-      "domains": ["twitch.tv", "ttvnw.net", "jtvnw.net", "twitchcdn.net"],
-      "domain_suffixes": [".twitch.tv"],
+      "process_names": ["TwitchUI.exe"],
+      "domains": [
+        "twitch.tv", "ttvnw.net", "jtvnw.net", "twitchcdn.net", 
+        "video-edge.twitch.tv", "clips-media-assets.twitch.tv"
+      ],
+      "domain_suffixes": [
+        ".twitch.tv", ".ttvnw.net", ".jtvnw.net", ".twitchcdn.net"
+      ],
       "domain_keywords": ["twitch"],
       "ip_cidrs": []
     },
     {
       "name": "WhatsApp",
-      "process_names": [],
-      "domains": ["whatsapp.com", "whatsapp.net", "wa.me"],
+      "process_names": ["WhatsApp.exe"],
+      "domains": [
+        "whatsapp.com", "whatsapp.net", "wa.me", "c.whatsapp.net", 
+        "static.whatsapp.net", "web.whatsapp.com"
+      ],
       "domain_suffixes": [".whatsapp.com", ".whatsapp.net"],
       "domain_keywords": ["whatsapp"],
       "ip_cidrs": []
@@ -83,9 +149,28 @@
     {
       "name": "ChatGPT",
       "process_names": [],
-      "domains": ["openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com"],
-      "domain_suffixes": [".openai.com", ".chatgpt.com"],
+      "domains": [
+        "openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com", 
+        "auth0.openai.com", "chat.openai.com", "api.openai.com"
+      ],
+      "domain_suffixes": [
+        ".openai.com", ".chatgpt.com", ".oaistatic.com", ".oaiusercontent.com"
+      ],
       "domain_keywords": ["openai", "chatgpt"],
+      "ip_cidrs": []
+    },
+    {
+      "name": "Netflix",
+      "process_names": [],
+      "domains": [
+        "netflix.com", "nflxext.com", "nflximg.com", "nflximg.net", 
+        "nflxso.net", "nflxvideo.net", "api.netflix.com", "assets.nflxext.com"
+      ],
+      "domain_suffixes": [
+        ".netflix.com", ".nflxext.com", ".nflximg.com", 
+        ".nflxvideo.net", ".nflxso.net"
+      ],
+      "domain_keywords": ["netflix", "nflx"],
       "ip_cidrs": []
     },
     {
@@ -108,47 +193,24 @@
       "name": "Battlefield 6",
       "process_names": ["bf2042.exe", "battlefield2042.exe"],
       "domains": [
-        "battlefield.com",
-        "battlefield6.com",
-        "ea.com",
-        "bf6.ea.com",
-        "battlefield6.ea.com",
-        "portal.battlefield.com",
-        "portal.battlefield6.com",
-        "bf6portal.ea.com",
-        "portal.battlefieldportal.gg",
-        "bfportal.gg",
-        "live.battlefield.com",
-        "stats.battlefield.com",
-        "api.battlefield.com",
-        "content.battlefield.com",
-        "cdn.battlefield.com",
-        "origin.com",
-        "eaassets.com",
-        "eagames.com",
-        "eacom.com",
-        "eaplay.com"
+        "battlefield.com", "battlefield6.com", "ea.com", "bf6.ea.com", 
+        "battlefield6.ea.com", "portal.battlefield.com", 
+        "portal.battlefield6.com", "bf6portal.ea.com", 
+        "portal.battlefieldportal.gg", "bfportal.gg", "live.battlefield.com", 
+        "stats.battlefield.com", "api.battlefield.com", "content.battlefield.com", 
+        "cdn.battlefield.com", "origin.com", "eaassets.com", "eagames.com", 
+        "eacom.com", "eaplay.com"
       ],
       "domain_suffixes": [
-        ".battlefield.com",
-        ".battlefield6.com",
-        ".battlefieldportal.gg",
-        ".bfportal.gg",
-        ".ea.com",
-        ".origin.com"
+        ".battlefield.com", ".battlefield6.com", ".battlefieldportal.gg", 
+        ".bfportal.gg", ".ea.com", ".origin.com", ".eaassets.com", ".eagames.com"
       ],
-      "domain_keywords": [
-        "battlefield",
-        "bf6",
-        "ea",
-        "portal",
-        "bfportal"
-      ],
+      "domain_keywords": ["battlefield", "bf6", "ea", "portal", "bfportal"],
       "ip_cidrs": []
     },
     {
       "name": "Battlefield 2042",
-      "process_names": ["bf2042.exe", "battlefield2042.exe"],
+      "process_names": ["bf2042.exe", "battlefield2042.exe", "EAAntiCheat.GameService.exe"],
       "domains": ["battlefield.com", "ea.com", "origin.com"],
       "domain_suffixes": [".battlefield.com", ".ea.com", ".origin.com"],
       "domain_keywords": ["battlefield"],
@@ -156,42 +218,53 @@
     },
     {
       "name": "PUBG:Battlegrounds",
-      "process_names": ["PUBG.exe", "PUBGGame.exe"],
-      "domains": ["pubg.com", "pubgmobile.com"],
-      "domain_suffixes": [".pubg.com", ".pubgmobile.com"],
+      "process_names": [
+        "PUBG.exe", "PUBGGame.exe", "TslGame.exe", 
+        "ExecPubg.exe", "TslGame_BE.exe"
+      ],
+      "domains": ["pubg.com", "pubgmobile.com", "playbattlegrounds.com"],
+      "domain_suffixes": [".pubg.com", ".pubgmobile.com", ".playbattlegrounds.com"],
       "domain_keywords": ["pubg"],
       "ip_cidrs": []
     },
     {
       "name": "Call of Duty: Warzone",
-      "process_names": ["Warzone.exe", "callofduty.exe"],
-      "domains": ["callofduty.com", "activision.com"],
-      "domain_suffixes": [".callofduty.com", ".activision.com"],
+      "process_names": [
+        "Warzone.exe", "callofduty.exe", "cod.exe", 
+        "ModernWarfare.exe", "BlackOpsColdWar.exe"
+      ],
+      "domains": ["callofduty.com", "activision.com", "blizzard.com", "battle.net"],
+      "domain_suffixes": [
+        ".callofduty.com", ".activision.com", ".blizzard.com", ".battle.net"
+      ],
       "domain_keywords": ["callofduty"],
       "ip_cidrs": []
     },
     {
       "name": "Apex Legends",
-      "process_names": ["r5apex.exe", "Apex.exe"],
-      "domains": ["apexlegends.com", "ea.com"],
-      "domain_suffixes": [".apexlegends.com", ".ea.com"],
+      "process_names": ["r5apex.exe", "Apex.exe", "EasyAntiCheat.exe"],
+      "domains": ["apexlegends.com", "ea.com", "respawn.com"],
+      "domain_suffixes": [".apexlegends.com", ".ea.com", ".respawn.com"],
       "domain_keywords": ["apex"],
       "ip_cidrs": []
     },
     {
       "name": "Fortnite",
-      "process_names": ["Fortnite.exe", "FortniteClient-Win64-Shipping.exe"],
-      "domains": ["fortnite.com", "epicgames.com"],
+      "process_names": [
+        "Fortnite.exe", "FortniteClient-Win64-Shipping.exe", 
+        "FortniteLauncher.exe", "EpicGamesLauncher.exe"
+      ],
+      "domains": ["fortnite.com", "epicgames.com", "epicgames.dev"],
       "domain_suffixes": [".fortnite.com", ".epicgames.com"],
-      "domain_keywords": ["fortnite"],
+      "domain_keywords": ["fortnite", "epicgames"],
       "ip_cidrs": []
     },
     {
       "name": "Tom Clancy's Rainbow Six Siege",
-      "process_names": ["RainbowSix.exe", "RainbowSixSiege.exe"],
-      "domains": ["rainbow6.com", "ubisoft.com"],
-      "domain_suffixes": [".rainbow6.com", ".ubisoft.com"],
-      "domain_keywords": ["rainbow6"],
+      "process_names": ["RainbowSix.exe", "RainbowSixSiege.exe", "Uplay.exe", "UbisoftConnect.exe"],
+      "domains": ["rainbow6.com", "ubisoft.com", "ubi.com"],
+      "domain_suffixes": [".rainbow6.com", ".ubisoft.com", ".ubi.com"],
+      "domain_keywords": ["rainbow6", "ubisoft"],
       "ip_cidrs": []
     }
   ]
