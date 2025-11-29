@@ -54,9 +54,6 @@ const CustomRule: React.FC<CustomRuleProps> = ({
     [processes, onProcessesChange, isRuleConfigurationActive]
   )
 
-  // ИСКУССТВЕННАЯ ПОДМЕНА ДЛЯ ВИЗУАЛА:
-  // Если неактивно, показываем пустые значения.
-  // Реальный стейт в RuleSettings остается нетронутым.
   const displayData = isRuleConfigurationActive
     ? data
     : { processName: "", domainName: "", IPCidr: "", ruleSet: "" }

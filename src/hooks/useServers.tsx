@@ -15,6 +15,7 @@ import FlagKazakhstan from "../icons/flags/FlagKazakhstan"
 import FlagHK from "../icons/flags/FlagHK"
 import FlagRomania from "../icons/flags/FlagRomania"
 import FlagRussia from "../icons/flags/FlagRussia"
+import FlagJapan from "../icons/flags/FlagJapan"
 
 // Хелпер для иконок
 const getFlagIcon = (locationName: string): React.ReactNode => {
@@ -29,7 +30,16 @@ const getFlagIcon = (locationName: string): React.ReactNode => {
   if (name.includes("hong kong")) return <FlagHK />
   if (name.includes("romania")) return <FlagRomania />
   if (name.includes("russia")) return <FlagRussia />
+  if (name.includes("japan")) return <FlagJapan />
   return <div>🌐</div>
+}
+
+// Хелпер для исправления названий (Usa -> USA, Hk -> HK и т.д.)
+const formatTitle = (name: string): string => {
+  if (name === "Usa") return "USA"
+  if (name === "Hk") return "HK" // На случай, если Гонконг тоже придет как Hk
+  if (name === "Uae") return "UAE"
+  return name
 }
 
 interface UseServersReturn {
@@ -56,10 +66,13 @@ export const useServers = (): UseServersReturn => {
         // URI берем из сессии пользователя
         const serverUri = user.servers[key] || ""
 
+        // Применяем форматирование названия
+        const displayTitle = formatTitle(name)
+
         return {
           id: key, // ID локации
-          title: name, // Название
-          icon: getFlagIcon(name),
+          title: displayTitle, // Отформатированное название
+          icon: getFlagIcon(name), // Иконку ищем по оригинальному имени (чтобы матчинг "usa" сработал)
           uri: serverUri,
         }
       })
