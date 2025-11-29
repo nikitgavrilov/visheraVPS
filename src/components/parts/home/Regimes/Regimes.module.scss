@@ -9,7 +9,7 @@
   flex-direction: column;
   align-items: center;
   border: 0.5px solid #c8c8c8;
-  border-radius: 10px;
+  border-radius: 12px; // Чуть больше радиус контейнера
   background-color: var(--bg-color);
   color: var(--text-color);
   transition: opacity 0.3s ease;
@@ -27,21 +27,37 @@
   .body {
     position: relative;
     width: 100%;
-    height: 40px;
+    height: 44px; // Высота контейнера (кнопка будет 44 - 4 - 4 = 36px)
     display: flex;
     align-items: center;
-    justify-content: space-around;
+    justify-content: center;
+
+    // ОТСТУП ОТ ГРАНИЦЫ (GAP)
+    padding: 4px;
+
+    box-sizing: border-box;
     overflow: hidden;
 
     > p {
       cursor: pointer;
-      padding: 8px 50px;
-      border-radius: 10px;
+
+      // РАЗМЕРЫ И ПОЗИЦИОНИРОВАНИЕ
+      width: 50%;
+      flex: 1;
+      height: 100%; // Занимаем всю высоту внутри паддинга
+
+      // ЦЕНТРИРОВАНИЕ ТЕКСТА (вместо padding)
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      border-radius: 8px; // Радиус кнопки меньше радиуса контейнера для красоты
       box-sizing: border-box;
       position: relative;
       z-index: 2;
       margin: 0;
       transition: color 0.3s ease;
+      white-space: nowrap;
 
       &:hover:not(.active) {
         color: var(--hovered-text-color);
@@ -50,14 +66,14 @@
 
     .background {
       position: absolute;
-      top: 50%;
+      top: 50%; // Центрируем фон по вертикали
       transform: translateY(-50%);
       background-color: var(--hovered-bg-color);
-      border-radius: 10px;
+      border-radius: 8px; // Радиус фона должен совпадать с радиусом кнопок
       pointer-events: none;
       z-index: 1;
-      transition: all 0.3s ease;
-      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+      transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); // Небольшая тень для объема
     }
   }
 
