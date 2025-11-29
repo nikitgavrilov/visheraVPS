@@ -17,6 +17,9 @@ import FlagRomania from "../icons/flags/FlagRomania"
 import FlagRussia from "../icons/flags/FlagRussia"
 import FlagJapan from "../icons/flags/FlagJapan"
 
+// Порядок сортировки серверов
+const SERVER_PRIORITY = ["Germany", "Finland", "Romania", "Japan", "Korea", "USA"]
+
 // Хелпер для иконок
 const getFlagIcon = (locationName: string): React.ReactNode => {
   const name = locationName.toLowerCase()
@@ -37,7 +40,7 @@ const getFlagIcon = (locationName: string): React.ReactNode => {
 // Хелпер для исправления названий (Usa -> USA, Hk -> HK и т.д.)
 const formatTitle = (name: string): string => {
   if (name === "Usa") return "USA"
-  if (name === "Hk") return "HK" // На случай, если Гонконг тоже придет как Hk
+  if (name === "Hk") return "HK"
   if (name === "Uae") return "UAE"
   return name
 }
@@ -51,7 +54,6 @@ interface UseServersReturn {
 }
 
 export const useServers = (): UseServersReturn => {
-  // Исправлены пути импортов, теперь TypeScript корректно увидит типы возвращаемых данных
   const { locations, loading: locationsLoading, error: locationsError } = useAvailableLocations()
   const { user, isAuthenticated } = useAuth()
 
@@ -60,7 +62,6 @@ export const useServers = (): UseServersReturn => {
       return []
     }
 
-    // locations имеет тип [string, string][], поэтому типы name и key выводятся автоматически
     return locations
       .map(([name, key]) => {
         // URI берем из сессии пользователя
@@ -72,11 +73,29 @@ export const useServers = (): UseServersReturn => {
         return {
           id: key, // ID локации
           title: displayTitle, // Отформатированное название
-          icon: getFlagIcon(name), // Иконку ищем по оригинальному имени (чтобы матчинг "usa" сработал)
+          icon: getFlagIcon(name),
           uri: serverUri,
         }
       })
-      .filter((s: IServer) => !!s.uri) // Явно указываем тип аргумента фильтра
+      .filter((s: IServer) => !!s.uri)
+      .sort((a, b) => {
+        const indexA = SERVER_PRIORITY.indexOf(a.title)
+        const indexB = SERVER_PRIORITY.indexOf(b.title)
+
+        // Если оба элемента есть в списке приоритетов, сортируем по индексу
+        if (indexA !== -1 && indexB !== -1) {
+          return indexA - indexB
+        }
+
+        // Если только A есть в списке, он идет раньше
+        if (indexA !== -1) return -1
+
+        // Если только B есть в списке, он идет раньше
+        if (indexB !== -1) return 1
+
+        // Если обоих нет в списке, сортируем по алфавиту
+        return a.title.localeCompare(b.title)
+      })
   }, [locations, user, isAuthenticated])
 
   const isEmpty = servers.length === 0 && !locationsLoading
