@@ -6,7 +6,7 @@ import styles from "./Top.module.scss"
 import SettingsIcon from "../../../../icons/general/SettingsIcon"
 import TelegramIcon from "../../../../icons/general/TelegramIcon"
 
-const TELEGRAM_URL = "https://desktop.telegram.org/?setln=ru"
+const TELEGRAM_URL = "https://t.me/VisheraLTD"
 
 interface TopProps {
   disabled?: boolean
