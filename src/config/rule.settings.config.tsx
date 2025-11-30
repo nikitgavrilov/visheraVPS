@@ -19,6 +19,8 @@ import WarzoneIcon from "../icons/general/WarzoneIcon"
 import ApexIcon from "../icons/general/ApexIcon"
 import FortniteIcon from "../icons/general/FortniteIcon"
 import RainbowSixIcon from "../icons/general/RainbowSixIcon"
+// Добавляем импорт
+import HuntIcon from "../icons/general/HuntIcon"
 
 export const DEFAULT_RULE_DATA: IRule = {
   domainName: "",
@@ -58,6 +60,13 @@ export const DEFAULT_PROCESSES: Omit<IToggleItem, "isEnabled">[] = [
     title: "Tom Clancy's Rainbow Six Siege",
     ruleName: "Tom Clancy’s Rainbow Six Siege",
   },
+  // Новая запись
+  {
+    id: 20,
+    icon: <HuntIcon />,
+    title: "Hunt: Showdown",
+    ruleName: "Hunt: Showdown",
+  },
 ]
 
 export const CUSTOM_RULE_STORAGE_KEYS = {
@@ -66,7 +75,6 @@ export const CUSTOM_RULE_STORAGE_KEYS = {
   DATA: "custom-rule-data",
 }
 
-// Функция для парсинга строк с разделителями - новая строка
 export const parseNewLineSeparated = (input: string): string[] => {
   if (!input.trim()) return []
   return input
@@ -75,7 +83,6 @@ export const parseNewLineSeparated = (input: string): string[] => {
     .filter(item => item.length > 0)
 }
 
-// Функция для парсинга строк с разделителями - запятая (для обратной совместимости)
 export const parseCommaSeparated = (input: string): string[] => {
   if (!input.trim()) return []
   return input
