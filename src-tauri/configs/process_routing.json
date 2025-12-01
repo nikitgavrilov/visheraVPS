@@ -99,27 +99,6 @@
       ]
     },
     {
-      "name": "Steam",
-      "process_names": [
-        "steam.exe", "steamwebhelper.exe", "steamerrorreporter.exe", 
-        "GameOverlayUI.exe", "steamservice.exe", "streaming_client.exe"
-      ],
-      "domains": [
-        "steamcommunity.com", "steamstore.com", "steampowered.com", 
-        "steamcontent.com", "steamgames.com", "steam-chat.com", "steamstatic.com", 
-        "steamusercontent.com", "steamserver.net", "valvesoftware.com", "akamaihd.net"
-      ],
-      "domain_suffixes": [
-        ".steamcommunity.com", ".steampowered.com", ".steamcontent.com", 
-        ".steamstatic.com", ".steamusercontent.com", ".steamserver.net", ".steamgames.com", ".valvesoftware.com"
-      ],
-      "domain_keywords": ["steam"],
-      "ip_cidrs": [
-        "153.254.86.0/24", "155.133.224.0/19", "162.254.192.0/21", "162.254.196.0/22",
-        "185.25.180.0/22", "208.64.200.0/22", "155.133.0.0/17", "103.10.124.0/23"
-      ]
-    },
-    {
       "name": "Spotify",
       "process_names": ["Spotify.exe", "SpotifyLauncher.exe", "SpotifyMigrator.exe"],
       "domains": [
@@ -168,7 +147,7 @@
     },
     {
       "name": "WhatsApp",
-      "process_names": ["WhatsApp.exe"],
+      "process_names": [],
       "domains": [
         "whatsapp.com", "whatsapp.net", "wa.me", "c.whatsapp.net", 
         "static.whatsapp.net", "web.whatsapp.com", "c.whatsapp.com"
@@ -224,156 +203,6 @@
       "domains": [],
       "domain_suffixes": [],
       "domain_keywords": [],
-      "ip_cidrs": []
-    },
-    {
-      "name": "Battlefield 6 (Future / Unified)",
-      "process_names": [
-        "Battlefield.exe", "Battlefield 6.exe", "BF6.exe", 
-        "BF2042.exe", "BFLauncher.exe", "EADesktop.exe"
-      ],
-      "domains": [
-        "battlefield.com", "battlefield6.com", "ea.com", "bf6.ea.com", 
-        "battlefield6.ea.com", "portal.battlefield.com", "accounts.ea.com",
-        "portal.battlefield6.com", "bf6portal.ea.com", "battlelog.battlefield.com",
-        "portal.battlefieldportal.gg", "bfportal.gg", "live.battlefield.com", 
-        "stats.battlefield.com", "api.battlefield.com", "content.battlefield.com", 
-        "cdn.battlefield.com", "origin.com", "eaassets.com", "eagames.com", 
-        "eacom.com", "eaplay.com", "frostbite.com", "gameservices.ea.com",
-        "sparta-gw.battlelog.com", "sparta-gw-bfv.battlelog.com"
-      ],
-      "domain_suffixes": [
-        ".battlefield.com", ".battlefield6.com", ".battlefieldportal.gg", 
-        ".bfportal.gg", ".ea.com", ".origin.com", ".eaassets.com", ".eagames.com", 
-        ".frostbite.com", ".dice.se", ".battlelog.com"
-      ],
-      "domain_keywords": ["battlefield", "bf6", "ea", "portal", "bfportal"],
-      "ip_cidrs": [
-        "159.153.0.0/16", "34.240.0.0/13", "34.247.143.0/24", "54.229.0.0/16", "52.0.0.0/8"
-      ]
-    },
-    {
-      "name": "Battlefield 2042",
-      "process_names": [
-        "bf2042.exe", "battlefield2042.exe", 
-        "EAAntiCheat.GameService.exe", "Link2EA.exe", "BF2042Trial.exe"
-      ],
-      "domains": [
-        "battlefield.com", "ea.com", "origin.com", "blaze.ea.com", 
-        "gos.ea.com", "battlelog.battlefield.com", "fesl.ea.com"
-      ],
-      "domain_suffixes": [".battlefield.com", ".ea.com", ".origin.com"],
-      "domain_keywords": ["battlefield"],
-      "ip_cidrs": [
-        "159.153.0.0/16", "52.200.0.0/16", "54.229.195.0/24", "34.252.0.0/16"
-      ]
-    },
-    {
-      "name": "PUBG:Battlegrounds",
-      "process_names": [
-        "PUBG.exe", "PUBGGame.exe", "TslGame.exe", 
-        "ExecPubg.exe", "TslGame_BE.exe", "TslGame_UC.exe", "Zakynthos.exe"
-      ],
-      "domains": [
-        "pubg.com", "pubgmobile.com", "playbattlegrounds.com", 
-        "krafton.com", "kakao.com", "prod-live-front.playbattlegrounds.com", 
-        "jihuigame.com", "pubg.io", "anticheatexpert.com"
-      ],
-      "domain_suffixes": [".pubg.com", ".pubgmobile.com", ".playbattlegrounds.com", ".krafton.com", ".pubg.io"],
-      "domain_keywords": ["pubg"],
-      "ip_cidrs": []
-    },
-    {
-      "name": "Call of Duty: Warzone",
-      "process_names": [
-        "Warzone.exe", "callofduty.exe", "cod.exe", 
-        "ModernWarfare.exe", "BlackOpsColdWar.exe", "codHQ.exe", 
-        "Randgrid.sys", "Loot_ship.exe"
-      ],
-      "domains": [
-        "callofduty.com", "activision.com", "blizzard.com", "battle.net", 
-        "demonware.net", "us.demonware.net", "eu.demonware.net", 
-        "lsg.demonware.net", "auth.demonware.net", "lobby.demonware.net",
-        "blob.core.windows.net", "s3.amazonaws.com", "akamaized.net"
-      ],
-      "domain_suffixes": [
-        ".callofduty.com", ".activision.com", ".blizzard.com", ".battle.net", ".demonware.net"
-      ],
-      "domain_keywords": ["callofduty", "demonware"],
-      "ip_cidrs": [
-        "185.60.112.0/22", "137.221.0.0/16", "24.105.0.0/18", 
-        "185.200.224.0/22", "5.42.160.0/19", "37.244.0.0/18"
-      ]
-    },
-    {
-      "name": "Apex Legends",
-      "process_names": ["r5apex.exe", "Apex.exe", "EasyAntiCheat.exe", "EasyAntiCheat_EOS.exe"],
-      "domains": [
-        "apexlegends.com", "ea.com", "respawn.com", "eac-cdn.com", "easyanticheat.net",
-        "giasvc.ea.com", "accounts.ea.com", "pin-river.data.ea.com"
-      ],
-      "domain_suffixes": [".apexlegends.com", ".ea.com", ".respawn.com", ".easyanticheat.net"],
-      "domain_keywords": ["apex", "respawn"],
-      "ip_cidrs": [
-        "159.153.0.0/16", "52.40.0.0/16"
-      ]
-    },
-    {
-      "name": "Fortnite",
-      "process_names": [
-        "Fortnite.exe", "FortniteClient-Win64-Shipping.exe", 
-        "FortniteLauncher.exe", "EpicGamesLauncher.exe", 
-        "FortniteClient-Win64-Shipping_BE.exe", 
-        "FortniteClient-Win64-Shipping_EAC.exe"
-      ],
-      "domains": [
-        "fortnite.com", "epicgames.com", "epicgames.dev", 
-        "ol.epicgames.com", "on.epicgames.com", "unrealengine.com", 
-        "ak.epicgames.com", "battleye.com", "easyanticheat.net", 
-        "public-service-prod06.ol.epicgames.com", "fortnite-public-service-prod11.ol.epicgames.com"
-      ],
-      "domain_suffixes": [".fortnite.com", ".epicgames.com", ".unrealengine.com", ".ol.epicgames.com"],
-      "domain_keywords": ["fortnite", "epicgames"],
-      "ip_cidrs": [
-        "199.255.40.0/22", "148.78.112.0/20", "204.10.124.0/22"
-      ]
-    },
-    {
-      "name": "Tom Clancy's Rainbow Six Siege",
-      "process_names": [
-        "RainbowSix.exe", "RainbowSixSiege.exe", "Uplay.exe", 
-        "UbisoftConnect.exe", "RainbowSix_BE.exe", "RainbowSix_Vulkan.exe"
-      ],
-      "domains": [
-        "rainbow6.com", "ubisoft.com", "ubi.com", "uplay.com", 
-        "public-ubiservices.ubi.com", "playfabapi.com", "playfab.com", 
-        "lbs.ubi.com", "geo.ubiservices.ubi.com", "online.ubi.com", 
-        "pandogame.com", "cdn.ubi.com"
-      ],
-      "domain_suffixes": [".rainbow6.com", ".ubisoft.com", ".ubi.com", ".uplay.com", ".playfabapi.com", ".playfab.com"],
-      "domain_keywords": ["rainbow6", "ubisoft"],
-      "ip_cidrs": [
-        "216.98.48.0/20", "195.22.144.0/23", "130.254.0.0/16"
-      ]
-    },
-    {
-      "name": "Hunt: Showdown",
-      "process_names": [
-        "HuntGame.exe", "Hunt.exe", "HuntGame_Steam.exe",
-        "EasyAntiCheat.exe", "EasyAntiCheat_EOS.exe", 
-        "user_reporter.exe", "Crysis.exe"
-      ],
-      "domains": [
-        "huntshowdown.com", "crytek.com", "cryvis.net", "cryvis.org", 
-        "auth.crytek.com", "lobby.cryvis.net", "invite.cryvis.net", 
-        "telemetry.huntshowdown.com", "api.crytek.com", 
-        "assets.crytek.com", "on.cryvis.net", "live.crytek.com"
-      ],
-      "domain_suffixes": [
-        ".huntshowdown.com", ".crytek.com", ".cryvis.net", 
-        ".cryvis.org", ".crytek.io"
-      ],
-      "domain_keywords": ["huntshowdown", "crytek", "cryvis"],
       "ip_cidrs": []
     }
   ]
