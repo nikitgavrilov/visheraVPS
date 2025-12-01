@@ -230,7 +230,7 @@ pub async fn generate_optimized_dns_config() -> Result<serde_json::Value, Visher
 
 /// Core logic to generate custom_routing.json
 pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), VisheraError> {
-    // All operations are done inside AppData/Vishera/configs
+    // 1. Пути и инициализация (этого не хватало в прошлом сниппете)
     let configs_dir = get_configs_dir()?;
     let target_path = configs_dir.join("custom_routing.json");
 
@@ -240,7 +240,7 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
     let mut matched_keywords = Vec::new();
     let mut matched_ip_cidrs = Vec::new();
 
-    // 1. Load predefined process DB
+    // 2. Загрузка базы process_routing.json
     let process_db_path = configs_dir.join("process_routing.json");
     let mut process_db: Vec<ProcessRoutingItem> = Vec::new();
 
@@ -261,7 +261,7 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
         log::warn!("⚠️ process_routing.json NOT FOUND. Only manual rules will apply.");
     }
 
-    // 2. Match User Selections (Case Insensitive)
+    // 3. Поиск по базе (по запросу из GUI)
     if !req.process_names.is_empty() {
         for requested_app in &req.process_names {
             let search = requested_app.trim().to_lowercase();
@@ -282,22 +282,12 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
                 if !item.ip_cidrs.is_empty() {
                     matched_ip_cidrs.extend(item.ip_cidrs.clone());
                 }
-                log::info!(
-                    "✅ Matched '{}' (Processes: {}, Suffixes: {})",
-                    item.name,
-                    item.process_names.len(),
-                    item.domain_suffixes.len()
-                );
-            } else {
-                log::warn!(
-                    "⚠️ GUI requested '{}', but no rule found in DB.",
-                    requested_app
-                );
+                log::info!("✅ Matched rule: '{}'", item.name);
             }
         }
     }
 
-    // 3. Merge Manual Custom Inputs
+    // 4. Слияние с ручными вводами
     if !req.custom_process_names.is_empty() {
         matched_process_names.extend(req.custom_process_names);
     }
@@ -308,7 +298,7 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
         matched_ip_cidrs.extend(req.ip_cidrs);
     }
 
-    // --- Deduplication & Cleanup ---
+    // 5. Очистка дубликатов
     matched_process_names.sort();
     matched_process_names.dedup();
     matched_domains.sort();
@@ -320,40 +310,47 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
     matched_ip_cidrs.sort();
     matched_ip_cidrs.dedup();
 
-    // --- LOGIC: DETECT YOUTUBE ---
-    let youtube_detected = matched_domains.iter().any(|d| d.contains("youtube"))
-        || matched_keywords.iter().any(|k| k.contains("youtube"));
-
-    // 4. Build Rules Vector (Sing-box format)
+    // 6. Генерация правил Sing-Box (новая "чистая" логика)
     let mut rules = Vec::new();
 
-    // --- IMPROVEMENT 1: SYSTEM & LAN SAFETY GUARD ---
+    // 6.1 Блокировка/Пропуск P2P торрентов мимо прокси (важно!)
+    rules.push(json!({
+        "protocol": "bittorrent",
+        "outbound": "direct"
+    }));
+
+    // 6.2 Исключение системных процессов и локальной сети
     rules.push(json!({
         "type": "logical",
         "mode": "or",
         "rules": [
              { "ip_is_private": true },
-             { "process_name": ["svchost.exe", "System", "ntoskrnl.exe", "lsass.exe", "wininit.exe", "services.exe", "csrss.exe", "explorer.exe"] }
+             { "protocol": ["dns", "mdns", "ssdp", "llmnr"] }, 
+             { "process_name": ["svchost.exe", "System", "ntoskrnl.exe", "lsass.exe", "wininit.exe", "services.exe", "csrss.exe", "explorer.exe", "smartscreen.exe"] }
         ],
         "outbound": "direct"
     }));
 
-    // --- IMPROVEMENT 2: YOUTUBE STABILIZER (Block QUIC) ---
+    // 6.3 Стабилизация YouTube (блок QUIC UDP)
+    let youtube_detected = matched_domains.iter().any(|d| d.contains("youtube"))
+        || matched_keywords.iter().any(|k| k.contains("youtube"));
+
     if youtube_detected {
-        log::info!("🛡️ YouTube Stability: Blocking UDP/443 (QUIC) to force TCP playback");
         rules.push(json!({
             "protocol": "udp",
             "port": 443,
-            "domain_suffix": [".youtube.com", ".googlevideo.com", ".ggpht.com"],
+            "domain_suffix": [".youtube.com", ".googlevideo.com"],
             "domain_keyword": ["youtube", "googlevideo"],
             "outbound": "block"
         }));
     }
 
-    // Standard User Rules
+    // 6.4 ПРАВИЛА ДЛЯ ПРОЦЕССОВ (Sing-box сам перехватит нужные порты)
     if !matched_process_names.is_empty() {
         rules.push(json!({ "process_name": matched_process_names, "outbound": "proxy" }));
     }
+
+    // 6.5 Домены и IP
     if !matched_domains.is_empty() {
         rules.push(json!({ "domain": matched_domains, "outbound": "proxy" }));
     }
@@ -367,17 +364,15 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
         rules.push(json!({ "ip_cidr": matched_ip_cidrs, "outbound": "proxy" }));
     }
 
-    // --- IMPROVEMENT 3: UDP/VoIP/Game Helper ---
+    // 6.6 Универсальный помощник для WebRTC звонков и неизвестных exe
+    // UDP порты вырезаны, Sing-box найдет STUN/DTLS по сигнатурам.
     if !rules.is_empty() {
-        log::info!("🎮 Adding UDP/STUN helper rules for Voice and Games compatibility");
         rules.push(json!({
-            "protocol": "udp",
-            "port": [3478, 3479, 3480, 5349, 5350, 49152, 65535],
+            "protocol": ["stun", "dtls"],
             "outbound": "proxy"
         }));
     }
 
-    // 5. Write Final JSON
     let output_json = json!({
         "route_rules": rules,
         "final_outbound": "direct"
@@ -388,11 +383,7 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
         return Err(VisheraError::IoError(e));
     }
 
-    log::info!(
-        "💾 Generated config at: {:?} (Rules count: {})",
-        target_path,
-        rules.len()
-    );
+    log::info!("💾 Config generated. Rules: {}", rules.len());
     Ok(())
 }
 

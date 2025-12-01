@@ -255,14 +255,20 @@ impl VisheraConfig {
             "log": { "level": "info", "timestamp": true },
             "dns": dns_block,
             "inbounds": [{
-                "type": "tun", "tag": "tun-in",
+                "type": "tun",
+                "tag": "tun-in",
                 "interface_name": TUN_INTERFACE,
                 "mtu": TUN_MTU,
                 "inet4_address": INET4_ADDRESS,
-                "strict_route": true, "sniff": true, "auto_route": true,
+                "strict_route": true,
+                "auto_route": true,
                 "domain_strategy": "ipv4_only",
                 "stack": "gvisor",
-                "endpoint_independent_nat": true, "sniff_override_destination": true
+                "udp_timeout": "5m",
+                "sniff": true,
+                "sniff_override_destination": true,
+                "sniff_timeout": "300ms",
+                "endpoint_independent_nat": true
             }],
             "outbounds": [
                 self.proxy,
