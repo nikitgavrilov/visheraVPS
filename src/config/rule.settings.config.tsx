@@ -7,20 +7,11 @@ import YoutubeIcon from "../icons/general/YoutubeIcon"
 import TelegramIcon from "../icons/general/TelegramIcon"
 import InstagramIcon from "../icons/general/InstagramIcon"
 import XIcon from "../icons/general/XIcon"
-import SteamIcon from "../icons/general/SteamIcon"
 import TikTokIcon from "../icons/general/TikTokIcon"
 import WhatsAppIcon from "../icons/general/WhatsAppIcon"
 import GPTIcon from "./../icons/general/GPTICon"
 import ChromeIcon from "../icons/general/ChromeIcon"
 import SafariIcon from "../icons/general/SafariIcon"
-import BattlefieldIcon from "../icons/general/BattlefieldIcon"
-import PUBGIcon from "../icons/general/PUBGIcon"
-import WarzoneIcon from "../icons/general/WarzoneIcon"
-import ApexIcon from "../icons/general/ApexIcon"
-import FortniteIcon from "../icons/general/FortniteIcon"
-import RainbowSixIcon from "../icons/general/RainbowSixIcon"
-import HuntIcon from "../icons/general/HuntIcon"
-
 export const DEFAULT_RULE_DATA: IRule = {
   domainName: "",
   processName: "",
