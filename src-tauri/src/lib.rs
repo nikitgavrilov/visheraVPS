@@ -505,6 +505,7 @@ pub fn run() {
                     }
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.unminimize();
                             let _ = window.show();
                             let _ = window.set_focus();
                         }
@@ -519,12 +520,11 @@ pub fn run() {
                     {
                         let app = tray.app_handle();
                         if let Some(window) = app.get_webview_window("main") {
-                            if window.is_visible().unwrap_or(false) {
-                                let _ = window.hide();
-                            } else {
-                                let _ = window.show();
-                                let _ = window.set_focus();
-                            }
+                            // ИСПРАВЛЕНИЕ: Всегда явно открываем и поднимаем окно
+                            // Это предотвращает "моментальное сворачивание" при двойном срабатывании события
+                            let _ = window.unminimize();
+                            let _ = window.show();
+                            let _ = window.set_focus();
                         }
                     }
                 })
@@ -534,6 +534,7 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
+                // Здесь логика "Minimize to Tray" остается без изменений (Issue 1 - это не баг, а фича)
                 window.hide().unwrap();
                 api.prevent_close();
             }
