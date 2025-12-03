@@ -1,9 +1,13 @@
+// src/core/process.rs
+
 use crate::error::VisheraError;
+use crate::utils::constants::HEALTH_CHECK_PORT;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::net::TcpStream;
 use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, Notify};
 
@@ -68,6 +72,7 @@ impl SingBoxProcess {
             .map_err(|e| VisheraError::ProcessError(e.to_string()))?;
         let pid = child.id().unwrap_or(0);
 
+        // Забираем пайпы логов
         let stderr = child
             .stderr
             .take()
@@ -77,18 +82,15 @@ impl SingBoxProcess {
             .take()
             .ok_or_else(|| VisheraError::ProcessError("No stdout".into()))?;
 
+        // Механизм остановки для лог-ридеров
         let stop_notify = Arc::new(Notify::new());
-        // Канал возвращает Result для четкого определения ошибки
-        let (ready_tx, ready_rx) = tokio::sync::oneshot::channel::<Result<(), String>>();
-        let ready_tx_mutex = Arc::new(Mutex::new(Some(ready_tx)));
 
-        // 4. Мониторинг логов
+        // 4. Мониторинг логов (Async Logging)
+        // Логи больше НЕ отвечают за статус успеха. Они просто пишутся в консоль для отладки.
         let reader_err = BufReader::new(stderr);
         let reader_out = BufReader::new(stdout);
 
         let stop_n = stop_notify.clone();
-        let r_tx_1 = ready_tx_mutex.clone();
-
         // LOG READER STDERR
         tokio::spawn(async move {
             let mut lines = reader_err.lines();
@@ -97,22 +99,9 @@ impl SingBoxProcess {
                     _ = stop_n.notified() => break,
                     res = lines.next_line() => {
                         if let Ok(Some(line)) = res {
-                            let l = line.to_lowercase();
-                            // Success Markers
-                            if l.contains("started at visheratun") ||
-                               (l.contains("tun") && l.contains("started")) ||
-                               (l.contains("outbound/vless") && l.contains("tag"))
-                            {
-                                if let Some(tx) = r_tx_1.lock().await.take() {
-                                    let _ = tx.send(Ok(()));
-                                }
-                            }
-                            // Fatal Failure Markers - Мгновенная ошибка
-                            if l.contains("fatal") || l.contains("panic") || l.contains("cannot create a file when that file already exists") {
+                            // Просто логируем, не анализируем на успех
+                            if line.to_lowercase().contains("fatal") || line.to_lowercase().contains("panic") {
                                 log::error!("[SB FATAL]: {}", line);
-                                if let Some(tx) = r_tx_1.lock().await.take() {
-                                    let _ = tx.send(Err(format!("Startup Fatal: {}", line)));
-                                }
                             }
                         } else { break; }
                     }
@@ -121,8 +110,6 @@ impl SingBoxProcess {
         });
 
         let stop_n2 = stop_notify.clone();
-        let r_tx_2 = ready_tx_mutex.clone();
-
         // LOG READER STDOUT
         tokio::spawn(async move {
             let mut lines = reader_out.lines();
@@ -130,68 +117,76 @@ impl SingBoxProcess {
                 tokio::select! {
                     _ = stop_n2.notified() => break,
                     res = lines.next_line() => {
-                        if let Ok(Some(line)) = res {
-                            let l = line.to_lowercase();
-                            if l.contains("started at visheratun") || (l.contains("tun") && l.contains("started")) {
-                                if let Some(tx) = r_tx_2.lock().await.take() { let _ = tx.send(Ok(())); }
-                            }
-                            if l.contains("fatal") || l.contains("panic") {
-                                log::error!("[SB FATAL OUT]: {}", line);
-                                if let Some(tx) = r_tx_2.lock().await.take() {
-                                    let _ = tx.send(Err(format!("Startup Fatal: {}", line)));
-                                }
-                            }
+                        if let Ok(Some(_line)) = res {
+                            // Можно включить debug логгирование если нужно
+                            // log::debug!("[SB OUT]: {}", _line);
                         } else { break; }
                     }
                 }
             }
         });
 
-        // 5. СТРОГАЯ ПРОВЕРКА ЗАПУСКА
-        // Убрали "Assume success". Если логи не пришли за 6 секунд - это ошибка.
-        log::info!("⏳ Waiting for process readiness (PID: {})...", pid);
-        tokio::select! {
-            res = ready_rx => {
-                match res {
-                    Ok(Ok(_)) => {
-                        log::info!("✅ Sing-box TUN interface ready signal received");
-                    }
-                    Ok(Err(e)) => {
-                         log::error!("❌ Startup aborted by FATAL log: {}", e);
-                         let _ = child.start_kill();
-                         return Err(VisheraError::ProcessError(e));
-                    }
-                    Err(_) => {
-                         log::warn!("⚠️ Internal log channel error");
-                         let _ = child.start_kill();
-                         return Err(VisheraError::ProcessError("Internal Error".into()));
+        // 5. НОВЫЙ МЕТОД ПРОВЕРКИ СТАРТА: TCP CONNECT
+        // Вместо ожидания логов, стучимся в порт. Это мгновенно и надежно.
+        log::info!(
+            "⏳ Waiting for process readiness (PID: {}) via Port Check...",
+            pid
+        );
+
+        let start_time = std::time::Instant::now();
+        let mut is_ready = false;
+        let check_addr = format!("127.0.0.1:{}", HEALTH_CHECK_PORT);
+
+        // Даем 15 секунд на старт (для медленных Win10 это важно, хотя обычно порт открывается за <1с)
+        while start_time.elapsed() < Duration::from_secs(15) {
+            // 5.1 Проверяем, не умер ли процесс
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    log::error!("❌ Process exited early with code: {:?}", status);
+                    return Err(VisheraError::ProcessError(format!(
+                        "Process died unexpectedly: {:?}",
+                        status
+                    )));
+                }
+                Ok(None) => {
+                    // Процесс жив, пробуем подключиться к порту
+                    match TcpStream::connect(&check_addr).await {
+                        Ok(_) => {
+                            log::info!(
+                                "⚡ Sing-box port {} is open via TCP. Core is ready!",
+                                HEALTH_CHECK_PORT
+                            );
+                            is_ready = true;
+                            break;
+                        }
+                        Err(_) => {
+                            // Порт еще закрыт, ждем
+                            tokio::time::sleep(Duration::from_millis(100)).await;
+                        }
                     }
                 }
-            }
-            // Увеличили чуть-чуть таймаут (6 сек), чтобы дать шанс на медленных ПК
-            _ = tokio::time::sleep(Duration::from_secs(6)) => {
-                log::warn!("⚠️ Log Timeout (6s). Checking process state...");
-
-                // Проверяем, жив ли процесс.
-                let is_alive = match child.try_wait() {
-                    Ok(None) => true,
-                    _ => false,
-                };
-
-                if is_alive {
-                    // ВАЖНОЕ ИЗМЕНЕНИЕ:
-                    // Если процесс жив, но молчит - скорее всего он завис в ожидании драйвера (race condition).
-                    // Мы ДОЛЖНЫ его убить и вернуть ошибку, чтобы Manager запустил Retry.
-                    // Если мы вернем OK - мы получим "Ложно-положительный" коннект.
-                    log::warn!("❌ Process is alive but hung/silent. Killing to trigger Retry.");
-                    let _ = child.start_kill();
-                    return Err(VisheraError::ProcessError("Startup Stalled (Race Condition)".into()));
-                } else {
-                    log::error!("❌ Process died without fatal log.");
-                    return Err(VisheraError::ProcessError("Startup Failed (Process died)".into()));
+                Err(e) => {
+                    log::error!("Error checking process status: {}", e);
+                    return Err(VisheraError::ProcessError(e.to_string()));
                 }
             }
         }
+
+        if !is_ready {
+            log::error!(
+                "❌ Startup Timeout. Port {} did not open in time.",
+                HEALTH_CHECK_PORT
+            );
+            let _ = child.start_kill();
+            return Err(VisheraError::ProcessError(
+                "Startup Timeout (Port Check Failed)".into(),
+            ));
+        }
+
+        log::info!(
+            "✅ Connected successfully! (Time taken: {:?})",
+            start_time.elapsed()
+        );
 
         Ok(SingBoxProcess {
             child: Arc::new(Mutex::new(Some(child))),

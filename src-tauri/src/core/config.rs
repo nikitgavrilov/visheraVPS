@@ -1,6 +1,8 @@
+// src/core/config.rs
+
 use crate::error::VisheraError;
 use crate::services::dns::{DnsScanResult, DnsTester};
-use crate::utils::constants::{INET4_ADDRESS, TUN_INTERFACE, TUN_MTU};
+use crate::utils::constants::{HEALTH_CHECK_PORT, INET4_ADDRESS, TUN_INTERFACE, TUN_MTU};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use url::Url;
@@ -155,8 +157,6 @@ impl VisheraConfig {
 
         match dns_tester.load_cached_scan().await {
             Ok(Some(scan)) => {
-                // ИЗМЕНЕНИЕ: Не блокируем использование конфига, даже если он старый (expired).
-                // "Лучше старый хороший конфиг, чем дефолтный".
                 let status_msg = if scan.is_cache_valid() {
                     format!(
                         "Fresh (Expires in {} min)",
@@ -172,7 +172,6 @@ impl VisheraConfig {
                     scan.best_overall.first()
                 );
 
-                // Применяем в любом случае, если файл распарсился
                 loaded_dns_config = Some(dns_tester.generate_singbox_dns_config(&scan));
                 loaded_scan_result = Some(scan);
             }
@@ -239,7 +238,6 @@ impl VisheraConfig {
         };
 
         // --- ГЕНЕРАЦИЯ DNS БЛОКА ---
-        // Используем загруженный конфиг (свежий или "протухший")
         let dns_block = if let Some(dc) = &self.dns_config {
             if dc.get("servers").is_some() {
                 dc.clone()
@@ -254,22 +252,35 @@ impl VisheraConfig {
         let config = serde_json::json!({
             "log": { "level": "info", "timestamp": true },
             "dns": dns_block,
-            "inbounds": [{
-                "type": "tun",
-                "tag": "tun-in",
-                "interface_name": TUN_INTERFACE,
-                "mtu": TUN_MTU,
-                "inet4_address": INET4_ADDRESS,
-                "strict_route": true,
-                "auto_route": true,
-                "domain_strategy": "ipv4_only",
-                "stack": "gvisor",
-                "udp_timeout": "5m",
-                "sniff": true,
-                "sniff_override_destination": true,
-                "sniff_timeout": "300ms",
-                "endpoint_independent_nat": true
-            }],
+            "inbounds": [
+                // ТЕХНИЧЕСКИЙ ПОРТ ДЛЯ FAST-CHECK ПОДКЛЮЧЕНИЯ
+                // Позволяет определить успешный старт без чтения логов
+                {
+                    "type": "mixed",
+                    "tag": "health-check-in",
+                    "listen": "127.0.0.1",
+                    "listen_port": HEALTH_CHECK_PORT,
+                    "sniff": false,
+                    "set_system_proxy": false
+                },
+                // Основной TUN интерфейс
+                {
+                    "type": "tun",
+                    "tag": "tun-in",
+                    "interface_name": TUN_INTERFACE,
+                    "mtu": TUN_MTU,
+                    "inet4_address": INET4_ADDRESS,
+                    "strict_route": true,
+                    "auto_route": true,
+                    "domain_strategy": "ipv4_only",
+                    "stack": "gvisor",
+                    "udp_timeout": "5m",
+                    "sniff": true,
+                    "sniff_override_destination": true,
+                    "sniff_timeout": "300ms",
+                    "endpoint_independent_nat": true
+                }
+            ],
             "outbounds": [
                 self.proxy,
                 { "type": "direct", "tag": "direct" },

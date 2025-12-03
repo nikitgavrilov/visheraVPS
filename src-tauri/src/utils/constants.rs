@@ -16,3 +16,7 @@ pub const INET4_ADDRESS: &str = "172.19.0.1/30";
 
 // Папка для всех конфигурационных файлов
 pub const CONFIGS_DIR: &str = "configs";
+
+// Порт для проверки жизни процесса (Health Check)
+// Используется для мгновенного определения успешного запуска
+pub const HEALTH_CHECK_PORT: u16 = 23456;
