@@ -144,9 +144,10 @@ impl VisheraManager {
 
         // 1. Cleanup before start
         self.stop_internal().await;
-        // Pause to let Wintun release interface (500ms is a safe bet for modern OS)
-        tokio::time::sleep(Duration::from_millis(500)).await;
         self.nuke_zombies().await;
+
+        // Даем чуть-чуть времени системе на очистку
+        tokio::time::sleep(Duration::from_millis(500)).await;
 
         // 2. State update
         {
@@ -163,7 +164,6 @@ impl VisheraManager {
 
         log::info!("🚀 Starting mode: {:?}", mode);
 
-        // 4. DNS Pre-Resolve
         if let Err(e) = config.resolve_server_ip().await {
             log::warn!("⚠️ DNS Pre-resolve failed: {}, fallback to native", e);
         }
@@ -180,8 +180,8 @@ impl VisheraManager {
         };
 
         // 5. RETRY LOOP
-        // Attempt logic handles 'Stalled' processes now
-        let max_retries = 3;
+        // Увеличено до 4 попыток, так как "зомби" интерфейс может висеть до 2-3 секунд
+        let max_retries = 4;
         let mut last_error = VisheraError::Other("Unknown start error".into());
 
         for attempt in 1..=max_retries {
@@ -190,7 +190,7 @@ impl VisheraManager {
             match SingBoxProcess::spawn(&json_config, &self.singbox_path).await {
                 Ok(process) => {
                     let pid = process.pid;
-                    log::info!("✅ Connected successfully! PID: {}", pid);
+                    log::info!("✅ Manager: Process Connected! PID: {}", pid);
                     self.performance_metrics.record_successful_connection();
 
                     let mut proc_guard = self.active_process.lock().await;
@@ -208,19 +208,19 @@ impl VisheraManager {
                 }
                 Err(e) => {
                     log::warn!(
-                        "⚠️ Attempt {} failed: {}. Retrying logic triggered...",
+                        "⚠️ Attempt {} failed: {}. Cleaning up and retrying...",
                         attempt,
                         e
                     );
                     last_error = e;
 
+                    // Если упали, снова чистим
                     self.nuke_zombies().await;
 
                     if attempt < max_retries {
-                        // Increase backoff slightly more to ensure clearance
-                        // Attempt 1 fails -> wait 1.5s -> Attempt 2
-                        // Attempt 2 fails -> wait 3.0s -> Attempt 3
-                        let backoff = attempt * 1500;
+                        // Растущий таймаут: 1.5s -> 2.5s -> 3.5s
+                        // Это дает Windows время удалить "висящий" интерфейс
+                        let backoff = 500 + (attempt * 1000);
                         tokio::time::sleep(Duration::from_millis(backoff as u64)).await;
                     }
                 }
@@ -290,8 +290,8 @@ impl VisheraManager {
         .unwrap_or(false);
 
         if zombies_exist {
-            log::info!("⏳ Zombies cleared, waiting for OS cleanup...");
-            tokio::time::sleep(Duration::from_millis(500)).await;
+            log::info!("⏳ Zombies cleared.");
+            // Не ждем здесь долго, так как start() имеет свои задержки в цикле
         }
     }
 

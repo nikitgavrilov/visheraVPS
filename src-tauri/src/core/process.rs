@@ -1,7 +1,7 @@
 // src/core/process.rs
 
 use crate::error::VisheraError;
-use crate::utils::constants::HEALTH_CHECK_PORT;
+use crate::utils::constants::{HEALTH_CHECK_PORT, TUN_INTERFACE}; // Добавили TUN_INTERFACE
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::Arc;
@@ -72,7 +72,6 @@ impl SingBoxProcess {
             .map_err(|e| VisheraError::ProcessError(e.to_string()))?;
         let pid = child.id().unwrap_or(0);
 
-        // Забираем пайпы логов
         let stderr = child
             .stderr
             .take()
@@ -82,16 +81,13 @@ impl SingBoxProcess {
             .take()
             .ok_or_else(|| VisheraError::ProcessError("No stdout".into()))?;
 
-        // Механизм остановки для лог-ридеров
         let stop_notify = Arc::new(Notify::new());
 
         // 4. Мониторинг логов (Async Logging)
-        // Логи больше НЕ отвечают за статус успеха. Они просто пишутся в консоль для отладки.
         let reader_err = BufReader::new(stderr);
         let reader_out = BufReader::new(stdout);
 
         let stop_n = stop_notify.clone();
-        // LOG READER STDERR
         tokio::spawn(async move {
             let mut lines = reader_err.lines();
             loop {
@@ -99,7 +95,6 @@ impl SingBoxProcess {
                     _ = stop_n.notified() => break,
                     res = lines.next_line() => {
                         if let Ok(Some(line)) = res {
-                            // Просто логируем, не анализируем на успех
                             if line.to_lowercase().contains("fatal") || line.to_lowercase().contains("panic") {
                                 log::error!("[SB FATAL]: {}", line);
                             }
@@ -110,7 +105,6 @@ impl SingBoxProcess {
         });
 
         let stop_n2 = stop_notify.clone();
-        // LOG READER STDOUT
         tokio::spawn(async move {
             let mut lines = reader_out.lines();
             loop {
@@ -118,7 +112,6 @@ impl SingBoxProcess {
                     _ = stop_n2.notified() => break,
                     res = lines.next_line() => {
                         if let Ok(Some(_line)) = res {
-                            // Можно включить debug логгирование если нужно
                             // log::debug!("[SB OUT]: {}", _line);
                         } else { break; }
                     }
@@ -126,61 +119,85 @@ impl SingBoxProcess {
             }
         });
 
-        // 5. НОВЫЙ МЕТОД ПРОВЕРКИ СТАРТА: TCP CONNECT
-        // Вместо ожидания логов, стучимся в порт. Это мгновенно и надежно.
-        log::info!(
-            "⏳ Waiting for process readiness (PID: {}) via Port Check...",
-            pid
-        );
+        // 5. STAGE 1: ПРОВЕРКА TCP ПОРТА (Ядро запустилось)
+        log::info!("⏳ Stage 1: Waiting for core readiness (PID: {})...", pid);
 
         let start_time = std::time::Instant::now();
-        let mut is_ready = false;
+        let mut core_ready = false;
         let check_addr = format!("127.0.0.1:{}", HEALTH_CHECK_PORT);
 
-        // Даем 15 секунд на старт (для медленных Win10 это важно, хотя обычно порт открывается за <1с)
-        while start_time.elapsed() < Duration::from_secs(15) {
-            // 5.1 Проверяем, не умер ли процесс
+        while start_time.elapsed() < Duration::from_secs(10) {
             match child.try_wait() {
                 Ok(Some(status)) => {
-                    log::error!("❌ Process exited early with code: {:?}", status);
                     return Err(VisheraError::ProcessError(format!(
-                        "Process died unexpectedly: {:?}",
+                        "Process died early: {:?}",
                         status
                     )));
                 }
                 Ok(None) => {
-                    // Процесс жив, пробуем подключиться к порту
-                    match TcpStream::connect(&check_addr).await {
-                        Ok(_) => {
-                            log::info!(
-                                "⚡ Sing-box port {} is open via TCP. Core is ready!",
-                                HEALTH_CHECK_PORT
-                            );
-                            is_ready = true;
-                            break;
-                        }
-                        Err(_) => {
-                            // Порт еще закрыт, ждем
-                            tokio::time::sleep(Duration::from_millis(100)).await;
-                        }
+                    if TcpStream::connect(&check_addr).await.is_ok() {
+                        core_ready = true;
+                        break;
                     }
+                    tokio::time::sleep(Duration::from_millis(100)).await;
                 }
-                Err(e) => {
-                    log::error!("Error checking process status: {}", e);
-                    return Err(VisheraError::ProcessError(e.to_string()));
-                }
+                Err(e) => return Err(VisheraError::ProcessError(e.to_string())),
             }
         }
 
-        if !is_ready {
-            log::error!(
-                "❌ Startup Timeout. Port {} did not open in time.",
-                HEALTH_CHECK_PORT
-            );
+        if !core_ready {
             let _ = child.start_kill();
             return Err(VisheraError::ProcessError(
-                "Startup Timeout (Port Check Failed)".into(),
+                "Startup Timeout: Core did not respond".into(),
             ));
+        }
+
+        // 6. STAGE 2: ПРОВЕРКА НАЛИЧИЯ ИНТЕРФЕЙСА (Драйвер загрузился)
+        // Это критически важно для Windows, чтобы избежать ложного успеха при конфликте имен
+        #[cfg(target_os = "windows")]
+        {
+            log::info!("⏳ Stage 2: Verifying TUN interface existence...");
+            let mut tun_ready = false;
+            let tun_timeout = std::time::Instant::now();
+
+            // Даем еще 5 секунд на появление интерфейса в ipconfig
+            while tun_timeout.elapsed() < Duration::from_secs(5) {
+                // Используем ipconfig для проверки, так как это быстро и надежно
+                let output = Command::new("ipconfig")
+                    .creation_flags(0x08000000) // CREATE_NO_WINDOW
+                    .output()
+                    .await;
+
+                if let Ok(out) = output {
+                    let stdout_str = String::from_utf8_lossy(&out.stdout);
+                    // Проверяем наличие имени интерфейса в выводе
+                    if stdout_str.contains(TUN_INTERFACE) {
+                        tun_ready = true;
+                        break;
+                    }
+                }
+
+                // Проверяем, не умер ли процесс во время ожидания адаптера
+                if let Ok(Some(_)) = child.try_wait() {
+                    return Err(VisheraError::ProcessError(
+                        "Process died while creating TUN".into(),
+                    ));
+                }
+
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+
+            if !tun_ready {
+                log::warn!(
+                    "❌ TUN interface '{}' did not appear! Possible zombie conflict.",
+                    TUN_INTERFACE
+                );
+                let _ = child.start_kill();
+                // Возвращаем ошибку, чтобы Manager запустил Retry Loop
+                return Err(VisheraError::ProcessError(
+                    "TUN Interface creation failed (Race Condition)".into(),
+                ));
+            }
         }
 
         log::info!(
