@@ -7,9 +7,22 @@ export const usePing = (uri: string, refreshInterval: number = 3000) => {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [retryCount, setRetryCount] = useState(0)
+
   const intervalRef = useRef<number | null>(null)
   const isMountedRef = useRef(true)
   const lastPingTimeRef = useRef<number>(0)
+
+  // --- ИСПРАВЛЕНИЕ: Сброс состояния при смене URI ---
+  useEffect(() => {
+    setPing(null) // Мгновенно убираем старый пинг
+    setError(null) // Убираем старые ошибки
+    setRetryCount(0) // Сбрасываем счетчик попыток
+    lastPingTimeRef.current = 0 // Сбрасываем время, чтобы замер начался мгновенно
+
+    // Мы НЕ ставим setLoading(true) здесь, чтобы не блокировать
+    // проверку "if (loading)" внутри measurePing
+  }, [uri])
+  // ------------------------------------------------
 
   const extractHostAndPort = (uri: string): { host: string; port: number } | null => {
     try {
@@ -43,7 +56,7 @@ export const usePing = (uri: string, refreshInterval: number = 3000) => {
 
     try {
       setLoading(true)
-      setError(null)
+      // setError(null) // Убрал отсюда, так как сбрасываем в useEffect при смене URI
 
       const pingTime = await pingServerEndpoint(hostAndPort.host, hostAndPort.port)
 
@@ -74,6 +87,7 @@ export const usePing = (uri: string, refreshInterval: number = 3000) => {
 
     const startPingInterval = () => {
       // Запускаем немедленно только если URI изменился или это первый запуск
+      // (lastPingTimeRef сбрасывается в 0 в верхнем useEffect при смене URI)
       const timeSinceLastPing = Date.now() - lastPingTimeRef.current
       if (timeSinceLastPing > refreshInterval || lastPingTimeRef.current === 0) {
         measurePing()
@@ -87,6 +101,11 @@ export const usePing = (uri: string, refreshInterval: number = 3000) => {
             ? Math.min(refreshInterval * (retryCount + 1), 10000) // Увеличиваем интервал при ошибках
             : refreshInterval
 
+        // Очищаем предыдущий интервал перед установкой нового
+        if (intervalRef.current) {
+          clearInterval(intervalRef.current)
+        }
+
         intervalRef.current = window.setInterval(measurePing, effectiveInterval)
       }
     }
@@ -95,13 +114,20 @@ export const usePing = (uri: string, refreshInterval: number = 3000) => {
 
     // Очистка при размонтировании или изменении зависимостей
     return () => {
-      isMountedRef.current = false
+      // isMountedRef.current = false // Убираем отсюда, так как этот cleanup может сработать при смене retryCount, но компонент жив
       if (intervalRef.current) {
         clearInterval(intervalRef.current)
         intervalRef.current = null
       }
     }
   }, [uri, refreshInterval, retryCount, measurePing])
+
+  // Отдельный эффект для unmount
+  useEffect(() => {
+    return () => {
+      isMountedRef.current = false
+    }
+  }, [])
 
   return {
     ping,
