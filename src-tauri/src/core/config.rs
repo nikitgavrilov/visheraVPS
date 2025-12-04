@@ -1,13 +1,13 @@
-// src/core/config.rs
-
 use crate::error::VisheraError;
 use crate::services::dns::{DnsScanResult, DnsTester};
 use crate::utils::constants::{HEALTH_CHECK_PORT, INET4_ADDRESS, TUN_INTERFACE, TUN_MTU};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use url::Url;
+// Добавляем время для генерации уникального суффикса
+use std::time::{SystemTime, UNIX_EPOCH};
 
-// Статические строки для fallback конфигурации (на случай, если сканнер еще ни разу не запускался)
+// Статические строки для fallback конфигурации
 static FALLBACK_DIRECT_SERVERS: &[&str] = &[
     "udp://223.5.5.5",
     "udp://223.6.6.6",
@@ -26,7 +26,6 @@ static FALLBACK_PROXY_SERVERS: &[&str] = &[
     "https://dns.google/dns-query",
 ];
 
-// Список разрешенных файлов в папке configs
 pub const ALLOWED_RULE_FILES: &[&str] = &["custom_routing_ru.json", "custom_routing.json"];
 
 #[derive(Clone, Copy, PartialEq, Debug, Deserialize, Serialize)]
@@ -77,8 +76,6 @@ pub fn validate_rule_filename(filename: &str) -> Result<String, VisheraError> {
     Ok(filename.to_string())
 }
 
-// --- Вспомогательные структуры для DNS Routing ---
-
 struct DnsRouteData {
     proxy_domains: Vec<String>,
     proxy_suffixes: Vec<String>,
@@ -101,13 +98,10 @@ impl DnsRouteData {
     }
 }
 
-/// Извлекает домены из правил маршрутизации для синхронизации с DNS
 fn extract_domains_from_rules(rules: &[serde_json::Value]) -> DnsRouteData {
     let mut data = DnsRouteData::new();
-
     for rule in rules {
         let outbound = rule.get("outbound").and_then(|v| v.as_str()).unwrap_or("");
-
         let (domains_target, suffixes_target, keywords_target) = match outbound {
             "proxy" => (
                 &mut data.proxy_domains,
@@ -121,7 +115,6 @@ fn extract_domains_from_rules(rules: &[serde_json::Value]) -> DnsRouteData {
             ),
             _ => continue,
         };
-
         if let Some(arr) = rule.get("domain").and_then(|v| v.as_array()) {
             for d in arr {
                 if let Some(s) = d.as_str() {
@@ -147,8 +140,6 @@ fn extract_domains_from_rules(rules: &[serde_json::Value]) -> DnsRouteData {
     data
 }
 
-// --------------------------------------------------
-
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct VisheraConfig {
     pub proxy: serde_json::Value,
@@ -172,7 +163,6 @@ impl VisheraConfig {
             .ok_or_else(|| VisheraError::InvalidConfig("No host".into()))?
             .to_string();
         let port = url.port().unwrap_or(443);
-
         let q: HashMap<String, String> = url.query_pairs().into_owned().collect();
 
         let mut outbound = serde_json::Map::new();
@@ -181,7 +171,6 @@ impl VisheraConfig {
         outbound.insert("server".to_string(), server.into());
         outbound.insert("server_port".to_string(), port.into());
         outbound.insert("uuid".to_string(), uuid.into());
-
         if let Some(flow) = q.get("flow") {
             if !flow.is_empty() && flow != "none" {
                 outbound.insert("flow".to_string(), flow.as_str().into());
@@ -190,7 +179,6 @@ impl VisheraConfig {
         if q.get("type").map(|s| s.as_str()) == Some("tcp") {
             outbound.insert("packet_encoding".to_string(), "xudp".into());
         }
-
         let mut tls = serde_json::Map::new();
         tls.insert("enabled".to_string(), true.into());
         tls.insert(
@@ -199,7 +187,6 @@ impl VisheraConfig {
         );
         tls.insert("insecure".to_string(), false.into());
         tls.insert("alpn".to_string(), serde_json::json!(["h2", "http/1.1"]));
-
         let mut reality = serde_json::Map::new();
         reality.insert("enabled".to_string(), true.into());
         reality.insert(
@@ -209,9 +196,7 @@ impl VisheraConfig {
         if let Some(sid) = q.get("sid") {
             reality.insert("short_id".to_string(), sid.as_str().into());
         }
-
         tls.insert("reality".to_string(), serde_json::Value::Object(reality));
-
         let mut utls = serde_json::Map::new();
         utls.insert("enabled".to_string(), true.into());
         utls.insert(
@@ -219,15 +204,11 @@ impl VisheraConfig {
             q.get("fp").unwrap_or(&"chrome".to_string()).as_str().into(),
         );
         tls.insert("utls".to_string(), serde_json::Value::Object(utls));
-
         outbound.insert("tls".to_string(), serde_json::Value::Object(tls));
 
-        // Автоматическое применение результатов сканирования DNS
         let mut loaded_dns_config = None;
         let mut loaded_scan_result = None;
-
         let dns_tester = DnsTester::new();
-
         match dns_tester.load_cached_scan().await {
             Ok(Some(scan)) => {
                 let status_msg = if scan.is_cache_valid() {
@@ -236,20 +217,18 @@ impl VisheraConfig {
                         (scan.cache_until - chrono::Utc::now()).num_minutes()
                     )
                 } else {
-                    "Expired (Using 'Stale' cache mode)".to_string()
+                    "Expired".to_string()
                 };
-
                 log::info!(
                     "⚡ Auto-DNS Config Loaded: {} | Best Proxy DNS: {:?}",
                     status_msg,
                     scan.best_secure.first()
                 );
-
                 loaded_dns_config = Some(dns_tester.generate_singbox_dns_config(&scan));
                 loaded_scan_result = Some(scan);
             }
             Ok(None) => {
-                log::info!("ℹ️ No DNS scan results found (Cache empty). Using fallback.");
+                log::info!("ℹ️ No DNS scan results found. Using fallback.");
             }
             Err(e) => {
                 log::warn!("⚠️ DNS Cache Read Error: {}", e);
@@ -273,9 +252,7 @@ impl VisheraConfig {
                 if host.parse::<std::net::IpAddr>().is_ok() {
                     return Ok(());
                 }
-
                 log::info!("⚡ Pre-resolving server address: {}", host);
-
                 match tokio::net::lookup_host(format!("{}:443", host)).await {
                     Ok(mut addrs) => {
                         if let Some(socket_addr) = addrs.find(|addr| addr.is_ipv4()) {
@@ -295,27 +272,28 @@ impl VisheraConfig {
 
     pub async fn to_singbox_config(&self) -> Result<String, VisheraError> {
         self.validate()?;
-
-        // 1. ЗАГРУЖАЕМ ПРАВИЛА МАРШРУТИЗАЦИИ
         let (route_rules, final_outbound) = match self.routing_mode {
             RoutingMode::Global => (self.generate_global_rules(), "proxy".to_string()),
             RoutingMode::CustomRu => {
-                let filename = "custom_routing_ru.json";
-                self.read_rules_from_config(filename).await?
+                self.read_rules_from_config("custom_routing_ru.json")
+                    .await?
             }
-            RoutingMode::Custom => {
-                let filename = "custom_routing.json";
-                self.read_rules_from_config(filename).await?
-            }
+            RoutingMode::Custom => self.read_rules_from_config("custom_routing.json").await?,
         };
-
-        // 2. ИЗВЛЕКАЕМ ДОМЕНЫ ДЛЯ DNS
         let dns_route_data = extract_domains_from_rules(&route_rules);
-
-        // 3. ГЕНЕРАЦИЯ DNS БЛОКА
         let dns_block = self.generate_dynamic_dns_config(&dns_route_data, &final_outbound);
 
-        // 4. СБОРКА ИТОГОВОГО JSON
+        // --- ГЕНЕРАЦИЯ ДИНАМИЧЕСКОГО ИМЕНИ ИНТЕРФЕЙСА ---
+        // Это решает проблему "File exists" при быстром переподключении.
+        // Мы добавляем 4 случайные цифры (из времени) к имени.
+        let timestamp = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .subsec_nanos();
+        // Например: VisheraTUN-4912
+        let dynamic_tun_name = format!("{}-{}", TUN_INTERFACE, timestamp % 10000);
+        log::info!("🔌 Generated dynamic TUN interface: {}", dynamic_tun_name);
+
         let config = serde_json::json!({
             "log": { "level": "info", "timestamp": true },
             "dns": dns_block,
@@ -331,10 +309,10 @@ impl VisheraConfig {
                 {
                     "type": "tun",
                     "tag": "tun-in",
-                    "interface_name": TUN_INTERFACE,
+                    // ИСПРАВЛЕНИЕ 1: Используем динамическое имя
+                    "interface_name": dynamic_tun_name,
                     "mtu": TUN_MTU,
-                    "inet4_address": INET4_ADDRESS,
-                    "strict_route": false,
+                    "address": [INET4_ADDRESS],
                     "auto_route": true,
                     "domain_strategy": "ipv4_only",
                     "stack": "gvisor",
@@ -347,8 +325,7 @@ impl VisheraConfig {
             ],
             "outbounds": [
                 self.proxy,
-                { "type": "direct", "tag": "direct" },
-                { "type": "dns", "tag": "dns-out" }
+                { "type": "direct", "tag": "direct" }
             ],
             "route": {
                 "rules": route_rules,
@@ -356,7 +333,6 @@ impl VisheraConfig {
                 "final": final_outbound
             }
         });
-
         Ok(serde_json::to_string_pretty(&config)?)
     }
 
@@ -365,31 +341,23 @@ impl VisheraConfig {
         filename: &str,
     ) -> Result<(Vec<serde_json::Value>, String), VisheraError> {
         let path = crate::get_configs_dir()?.join(filename);
-
         if !path.exists() {
             return Err(VisheraError::InvalidConfig(format!(
-                "Rule file '{}' not found in configs folder: {:?}. Generate rules first.",
-                filename, path
+                "Rule file '{}' not found",
+                filename
             )));
         }
-
         let content = std::fs::read_to_string(&path)
-            .map_err(|e| VisheraError::InvalidConfig(format!("Read error {}: {}", filename, e)))?;
+            .map_err(|e| VisheraError::InvalidConfig(format!("Read error: {}", e)))?;
         let json: serde_json::Value = serde_json::from_str(&content)
-            .map_err(|e| VisheraError::InvalidConfig(format!("Parse error {}: {}", filename, e)))?;
-
+            .map_err(|e| VisheraError::InvalidConfig(format!("Parse error: {}", e)))?;
         let mut final_rules = vec![
-            serde_json::json!({ "protocol": "dns", "outbound": "dns-out" }),
-            serde_json::json!({
-                "ip_cidr": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16"],
-                "outbound": "direct"
-            }),
+            serde_json::json!({ "protocol": "dns", "action": "hijack-dns" }),
+            serde_json::json!({ "ip_cidr": ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16"], "outbound": "direct" }),
         ];
-
         if let Some(file_rules) = json.get("route_rules").and_then(|r| r.as_array()) {
             final_rules.extend(file_rules.clone());
         }
-
         let final_tag = json
             .get("final_outbound")
             .and_then(|v| v.as_str())
@@ -400,7 +368,7 @@ impl VisheraConfig {
 
     fn generate_global_rules(&self) -> Vec<serde_json::Value> {
         vec![
-            serde_json::json!({ "protocol": "dns", "outbound": "dns-out" }),
+            serde_json::json!({ "protocol": "dns", "action": "hijack-dns" }),
             serde_json::json!({ "outbound": "direct", "ip_cidr": ["10.0.0.0/8", "192.168.0.0/16"] }),
         ]
     }
@@ -416,34 +384,6 @@ impl VisheraConfig {
                     scan_result.best_secure.clone(),
                     scan_result.best_udp.clone(),
                 )
-            } else if let Some(dns_cfg) = &self.dns_config {
-                let p = dns_cfg["proxy_addresses"]
-                    .as_array()
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|v| v.as_str().map(String::from))
-                            .collect()
-                    })
-                    .unwrap_or_else(|| {
-                        FALLBACK_PROXY_SERVERS
-                            .iter()
-                            .map(|&s| s.to_string())
-                            .collect()
-                    });
-                let d = dns_cfg["direct_addresses"]
-                    .as_array()
-                    .map(|arr| {
-                        arr.iter()
-                            .filter_map(|v| v.as_str().map(String::from))
-                            .collect()
-                    })
-                    .unwrap_or_else(|| {
-                        FALLBACK_DIRECT_SERVERS
-                            .iter()
-                            .map(|&s| s.to_string())
-                            .collect()
-                    });
-                (p, d)
             } else {
                 (
                     FALLBACK_PROXY_SERVERS
@@ -457,34 +397,19 @@ impl VisheraConfig {
                 )
             };
 
-        let servers: Vec<serde_json::Value> = proxy_servers_ips
-            .iter()
-            .enumerate()
-            .map(|(i, server)| {
-                serde_json::json!({
-                    "tag": format!("proxy-dns-{}", i),
-                    "address": server,
-                    "detour": "proxy"
-                })
-            })
-            .chain(direct_servers_ips.iter().enumerate().map(|(i, server)| {
-                serde_json::json!({
-                    "tag": format!("direct-dns-{}", i),
-                    "address": server,
-                    "detour": "direct"
-                })
-            }))
-            .collect();
+        let servers: Vec<serde_json::Value> = proxy_servers_ips.iter().enumerate().map(|(i, server)| {
+            serde_json::json!({ "tag": format!("proxy-dns-{}", i), "address": server, "detour": "proxy" })
+        }).chain(direct_servers_ips.iter().enumerate().map(|(i, server)| {
+            serde_json::json!({ "tag": format!("direct-dns-{}", i), "address": server, "detour": "direct" })
+        })).collect();
 
         let mut rules = Vec::new();
-
         if !route_data.proxy_domains.is_empty()
             || !route_data.proxy_suffixes.is_empty()
             || !route_data.proxy_keywords.is_empty()
         {
             let mut rule = serde_json::Map::new();
             rule.insert("server".to_string(), "proxy-dns-0".into());
-
             if !route_data.proxy_domains.is_empty() {
                 rule.insert(
                     "domain".to_string(),
@@ -512,7 +437,6 @@ impl VisheraConfig {
         {
             let mut rule = serde_json::Map::new();
             rule.insert("server".to_string(), "direct-dns-0".into());
-
             if !route_data.direct_domains.is_empty() {
                 rule.insert(
                     "domain".to_string(),

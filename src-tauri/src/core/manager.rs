@@ -1,15 +1,16 @@
-use serde::Serialize;
-use std::path::PathBuf;
-use std::sync::Arc;
-use std::time::Duration;
-use sysinfo::System;
-use tokio::sync::{Mutex, RwLock};
+// src/core/manager.rs
 
 use crate::core::config::RoutingMode;
 use crate::core::config::VisheraConfig;
 use crate::core::process::SingBoxProcess;
 use crate::error::VisheraError;
 use crate::utils::constants::TUN_INTERFACE;
+use serde::Serialize;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+use sysinfo::System;
+use tokio::sync::{Mutex, RwLock};
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub enum ConnectionState {
@@ -142,20 +143,21 @@ impl VisheraManager {
     ) -> Result<VisheraStatus, VisheraError> {
         self.performance_metrics.record_connection_attempt();
 
-        // 1. Cleanup before start
+        // 1. ПОЛНАЯ ОЧИСТКА ПЕРЕД СТАРТОМ
         self.stop_internal().await;
         self.nuke_zombies().await;
 
-        // Даем чуть-чуть времени системе на очистку
-        tokio::time::sleep(Duration::from_millis(500)).await;
+        // ВАЖНО: Даем Windows время (300мс) на полное удаление интерфейса Wintun.
+        // Если этого не сделать при быстром реконнекте, новый процесс упадет с ошибкой "Error creating interface".
+        tokio::time::sleep(Duration::from_millis(300)).await;
 
-        // 2. State update
+        // 2. Обновляем статус
         {
             let mut w = self.state.write().await;
             *w = ConnectionState::Connecting;
         }
 
-        // 3. Validation
+        // 3. Валидация
         if !self.singbox_path.exists() {
             self.set_error("Binary not found").await;
             self.performance_metrics.record_failed_connection();
@@ -179,9 +181,8 @@ impl VisheraManager {
             }
         };
 
-        // 5. RETRY LOOP
-        // Увеличено до 4 попыток, так как "зомби" интерфейс может висеть до 2-3 секунд
-        let max_retries = 4;
+        // 5. ЦИКЛ ПОДКЛЮЧЕНИЯ (RETRY LOOP)
+        let max_retries = 3;
         let mut last_error = VisheraError::Other("Unknown start error".into());
 
         for attempt in 1..=max_retries {
@@ -190,7 +191,26 @@ impl VisheraManager {
             match SingBoxProcess::spawn(&json_config, &self.singbox_path).await {
                 Ok(process) => {
                     let pid = process.pid;
-                    log::info!("✅ Manager: Process Connected! PID: {}", pid);
+
+                    // --- КРИТИЧЕСКАЯ ПРОВЕРКА "POST-START" ---
+                    // Даже если spawn вернул Ok (порт открылся), процесс может упасть через 50мс
+                    // из-за ошибки драйвера TUN. Проверяем это.
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+
+                    if !process.is_alive().await {
+                        log::warn!("⚠️ Process PID {} died immediately after start (TUN/Driver error). Retrying...", pid);
+                        last_error = VisheraError::ProcessError(
+                            "Process died immediately after start".into(),
+                        );
+
+                        // Чистим перед следующей попыткой
+                        self.nuke_zombies().await;
+                        tokio::time::sleep(Duration::from_millis(500)).await;
+                        continue;
+                    }
+                    // -----------------------------------------
+
+                    log::info!("✅ Manager: Process Stable! PID: {}", pid);
                     self.performance_metrics.record_successful_connection();
 
                     let mut proc_guard = self.active_process.lock().await;
@@ -214,13 +234,11 @@ impl VisheraManager {
                     );
                     last_error = e;
 
-                    // Если упали, снова чистим
                     self.nuke_zombies().await;
 
                     if attempt < max_retries {
-                        // Растущий таймаут: 1.5s -> 2.5s -> 3.5s
-                        // Это дает Windows время удалить "висящий" интерфейс
-                        let backoff = 500 + (attempt * 1000);
+                        // Экспоненциальная задержка перед следующей попыткой
+                        let backoff = 500 + (attempt * 500);
                         tokio::time::sleep(Duration::from_millis(backoff as u64)).await;
                     }
                 }
@@ -235,6 +253,7 @@ impl VisheraManager {
 
     pub async fn stop(&self) -> Result<VisheraStatus, VisheraError> {
         self.stop_internal().await;
+        // После остановки контрольный выстрел по зомби
         self.nuke_zombies().await;
         Ok(self.status().await)
     }
@@ -243,6 +262,7 @@ impl VisheraManager {
         {
             let mut w = self.state.write().await;
             if let ConnectionState::Disconnected = *w {
+                // Уже отключены
             } else {
                 *w = ConnectionState::Disconnecting;
             }
@@ -264,10 +284,13 @@ impl VisheraManager {
             "sing-box"
         };
 
+        // Запускаем очистку в блокирующем потоке, чтобы не тормозить async runtime
         let zombies_exist = tokio::task::spawn_blocking(move || {
             let mut sys = System::new_all();
             sys.refresh_processes();
             let mut count = 0;
+
+            // 1. Пытаемся убить через System API (мягко)
             for (pid, process) in sys.processes() {
                 if process.name().to_lowercase() == binary_name {
                     log::warn!("🧟 Found zombie PID {}. Terminating.", pid);
@@ -275,7 +298,9 @@ impl VisheraManager {
                     count += 1;
                 }
             }
-            if count > 0 && cfg!(windows) {
+
+            // 2. На Windows добиваем через taskkill (жестко), чтобы освободить драйверы
+            if cfg!(windows) {
                 let _ = std::process::Command::new("taskkill")
                     .arg("/F")
                     .arg("/IM")
@@ -291,7 +316,6 @@ impl VisheraManager {
 
         if zombies_exist {
             log::info!("⏳ Zombies cleared.");
-            // Не ждем здесь долго, так как start() имеет свои задержки в цикле
         }
     }
 
@@ -314,7 +338,7 @@ impl VisheraManager {
 
         if let ConnectionState::Connected { .. } = state {
             if !alive {
-                log::warn!("⚠️ Process died unexpectedly");
+                log::warn!("⚠️ Process died unexpectedly (Status Check)");
                 let err_st = ConnectionState::Error("Process crashed".into());
                 {
                     let mut w = self.state.write().await;
@@ -330,9 +354,11 @@ impl VisheraManager {
     pub async fn get_state(&self) -> ConnectionState {
         self.state.read().await.clone()
     }
+
     pub async fn get_performance_stats(&self) -> ConnectionStats {
         self.performance_metrics.get_stats()
     }
+
     pub async fn force_cleanup(&self) -> Result<(), VisheraError> {
         self.stop_internal().await;
         self.nuke_zombies().await;

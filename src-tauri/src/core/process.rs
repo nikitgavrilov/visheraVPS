@@ -1,10 +1,13 @@
 // src/core/process.rs
 
 use crate::error::VisheraError;
-use crate::utils::constants::{HEALTH_CHECK_PORT, TUN_INTERFACE}; // Добавили TUN_INTERFACE
+use crate::utils::constants::HEALTH_CHECK_PORT;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::sync::Arc;
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    Arc,
+};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::net::TcpStream;
@@ -20,16 +23,18 @@ pub struct SingBoxProcess {
 
 impl SingBoxProcess {
     pub async fn spawn(config_json: &str, singbox_path: &PathBuf) -> Result<Self, VisheraError> {
-        // 1. Проверки и запись конфига
         if !singbox_path.exists() {
             return Err(VisheraError::SingBoxNotFound);
         }
+
+        // 1. Запись конфига
         let config_path = crate::get_app_data_file("singbox_config.json")?;
-        std::fs::write(&config_path, config_json).map_err(VisheraError::IoError)?;
+        if let Err(e) = std::fs::write(&config_path, config_json) {
+            return Err(VisheraError::IoError(e));
+        }
 
         // 2. Подготовка команды
         let mut cmd;
-
         #[cfg(windows)]
         {
             let mut std_cmd = std::process::Command::new(singbox_path);
@@ -40,10 +45,8 @@ impl SingBoxProcess {
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
 
+            // Оптимизация для Windows (убираем мигание консоли и тюним GC)
             std_cmd.env("GODEBUG", "asyncpreemptoff=1");
-            std_cmd.env("ENABLE_DEPRECATED_TUN_ADDRESS_X", "true");
-            std_cmd.env("ENABLE_DEPRECATED_DNS_FORMAT", "true");
-            std_cmd.env("ENABLE_DEPRECATED_SPECIAL_OUTBOUNDS", "true");
 
             if !cfg!(debug_assertions) {
                 use std::os::windows::process::CommandExt;
@@ -52,7 +55,6 @@ impl SingBoxProcess {
             }
             cmd = Command::from(std_cmd);
         }
-
         #[cfg(not(windows))]
         {
             cmd = Command::new(singbox_path);
@@ -61,149 +63,131 @@ impl SingBoxProcess {
                 .arg(&config_path)
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped());
-            cmd.env("GODEBUG", "asyncpreemptoff=1");
         }
 
         cmd.kill_on_drop(true);
 
-        // 3. Запуск процесса
+        // 3. Старт процесса
         let mut child = cmd
             .spawn()
             .map_err(|e| VisheraError::ProcessError(e.to_string()))?;
         let pid = child.id().unwrap_or(0);
 
-        let stderr = child
-            .stderr
-            .take()
-            .ok_or_else(|| VisheraError::ProcessError("No stderr".into()))?;
         let stdout = child
             .stdout
             .take()
             .ok_or_else(|| VisheraError::ProcessError("No stdout".into()))?;
+        let stderr = child
+            .stderr
+            .take()
+            .ok_or_else(|| VisheraError::ProcessError("No stderr".into()))?;
+
+        // Флаг фатальной ошибки при старте
+        let has_startup_error = Arc::new(AtomicBool::new(false));
+        let startup_err_msg = Arc::new(Mutex::new(String::new()));
 
         let stop_notify = Arc::new(Notify::new());
 
-        // 4. Мониторинг логов (Async Logging)
-        let reader_err = BufReader::new(stderr);
+        // 4. Умный мониторинг логов (без блокировки)
         let reader_out = BufReader::new(stdout);
+        let reader_err = BufReader::new(stderr);
 
-        let stop_n = stop_notify.clone();
-        tokio::spawn(async move {
-            let mut lines = reader_err.lines();
-            loop {
-                tokio::select! {
-                    _ = stop_n.notified() => break,
-                    res = lines.next_line() => {
-                        if let Ok(Some(line)) = res {
-                            if line.to_lowercase().contains("fatal") || line.to_lowercase().contains("panic") {
-                                log::error!("[SB FATAL]: {}", line);
-                            }
-                        } else { break; }
-                    }
-                }
-            }
-        });
-
-        let stop_n2 = stop_notify.clone();
+        // STDOUT Watcher
+        let sn_out = stop_notify.clone();
         tokio::spawn(async move {
             let mut lines = reader_out.lines();
             loop {
                 tokio::select! {
-                    _ = stop_n2.notified() => break,
+                    _ = sn_out.notified() => break,
                     res = lines.next_line() => {
-                        if let Ok(Some(_line)) = res {
-                            // log::debug!("[SB OUT]: {}", _line);
-                        } else { break; }
+                        match res {
+                            Ok(Some(_line)) => {
+                                // Можно раскомментировать для отладки
+                                // log::debug!("[SB]: {}", _line);
+                            },
+                            _ => break,
+                        }
                     }
                 }
             }
         });
 
-        // 5. STAGE 1: ПРОВЕРКА TCP ПОРТА (Ядро запустилось)
-        log::info!("⏳ Stage 1: Waiting for core readiness (PID: {})...", pid);
+        // STDERR Watcher (Ловим панику или фатальные ошибки ядра)
+        let sn_err = stop_notify.clone();
+        let has_err_clone = has_startup_error.clone();
+        let msg_clone = startup_err_msg.clone();
 
+        tokio::spawn(async move {
+            let mut lines = reader_err.lines();
+            loop {
+                tokio::select! {
+                    _ = sn_err.notified() => break,
+                    res = lines.next_line() => {
+                        match res {
+                            Ok(Some(line)) => {
+                                let lower = line.to_lowercase();
+                                if lower.contains("fatal") || lower.contains("panic") || lower.contains("error") {
+                                    log::error!("[SB ERROR]: {}", line);
+                                    // Сохраняем ошибку, чтобы вернуть её пользователю
+                                    has_err_clone.store(true, Ordering::SeqCst);
+                                    let mut guard = msg_clone.lock().await;
+                                    *guard = line;
+                                }
+                            },
+                            _ => break,
+                        }
+                    }
+                }
+            }
+        });
+
+        // 5. STAGE 1 (Оптимизированный): Ждем порт или смерти процесса
+        // Это стандарт индустрии. Если порт открылся — ядро готово.
+
+        log::info!("⏳ Connecting to core (PID: {})...", pid);
         let start_time = std::time::Instant::now();
-        let mut core_ready = false;
         let check_addr = format!("127.0.0.1:{}", HEALTH_CHECK_PORT);
+        let mut success = false;
 
-        while start_time.elapsed() < Duration::from_secs(10) {
+        // Ждем до 5 секунд (обычно занимает < 200мс)
+        // Уменьшили таймаут с 10 до 5, т.к. 10 сек ждать ошибку — это боль для юзера
+        for _ in 0..50 {
+            // А. Проверка жизни процесса
             match child.try_wait() {
                 Ok(Some(status)) => {
+                    // Процесс умер сам
                     return Err(VisheraError::ProcessError(format!(
-                        "Process died early: {:?}",
+                        "Core exited early: {:?}",
                         status
                     )));
                 }
                 Ok(None) => {
+                    // Б. Проверка на фатальные логи (быстрее чем ждать TCP таймаут)
+                    if has_startup_error.load(Ordering::SeqCst) {
+                        let _ = child.start_kill();
+                        let msg = startup_err_msg.lock().await;
+                        return Err(VisheraError::ProcessError(format!("Core failed: {}", msg)));
+                    }
+
+                    // В. Проверка порта (Главный критерий успеха)
                     if TcpStream::connect(&check_addr).await.is_ok() {
-                        core_ready = true;
+                        success = true;
                         break;
                     }
-                    tokio::time::sleep(Duration::from_millis(100)).await;
                 }
                 Err(e) => return Err(VisheraError::ProcessError(e.to_string())),
             }
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
 
-        if !core_ready {
+        if !success {
             let _ = child.start_kill();
             return Err(VisheraError::ProcessError(
-                "Startup Timeout: Core did not respond".into(),
+                "Connection timeout: Core did not start listening".into(),
             ));
         }
 
-        // 6. STAGE 2: ПРОВЕРКА НАЛИЧИЯ ИНТЕРФЕЙСА (Драйвер загрузился)
-        // Это критически важно для Windows, чтобы избежать ложного успеха при конфликте имен
-        #[cfg(target_os = "windows")]
-        {
-            log::info!("⏳ Stage 2: Verifying TUN interface existence...");
-            let mut tun_ready = false;
-            let tun_timeout = std::time::Instant::now();
-
-            // Даем еще 5 секунд на появление интерфейса в ipconfig
-            while tun_timeout.elapsed() < Duration::from_secs(5) {
-                // Используем ipconfig для проверки, так как это быстро и надежно
-                let output = Command::new("ipconfig")
-                    .creation_flags(0x08000000) // CREATE_NO_WINDOW
-                    .output()
-                    .await;
-
-                if let Ok(out) = output {
-                    let stdout_str = String::from_utf8_lossy(&out.stdout);
-                    // Проверяем наличие имени интерфейса в выводе
-                    if stdout_str.contains(TUN_INTERFACE) {
-                        tun_ready = true;
-                        break;
-                    }
-                }
-
-                // Проверяем, не умер ли процесс во время ожидания адаптера
-                if let Ok(Some(_)) = child.try_wait() {
-                    return Err(VisheraError::ProcessError(
-                        "Process died while creating TUN".into(),
-                    ));
-                }
-
-                tokio::time::sleep(Duration::from_millis(250)).await;
-            }
-
-            if !tun_ready {
-                log::warn!(
-                    "❌ TUN interface '{}' did not appear! Possible zombie conflict.",
-                    TUN_INTERFACE
-                );
-                let _ = child.start_kill();
-                // Возвращаем ошибку, чтобы Manager запустил Retry Loop
-                return Err(VisheraError::ProcessError(
-                    "TUN Interface creation failed (Race Condition)".into(),
-                ));
-            }
-        }
-
-        log::info!(
-            "✅ Connected successfully! (Time taken: {:?})",
-            start_time.elapsed()
-        );
+        log::info!("✅ Core Ready in {:?}!", start_time.elapsed());
 
         Ok(SingBoxProcess {
             child: Arc::new(Mutex::new(Some(child))),
@@ -214,27 +198,23 @@ impl SingBoxProcess {
 
     pub async fn stop(&self) {
         self.stop_notify.notify_waiters();
-
         let mut child_guard = self.child.lock().await;
+
         if let Some(mut child) = child_guard.take() {
-            let pid = self.pid;
-            log::info!("🛑 Terminating process PID: {}", pid);
+            log::info!("🛑 Stopping core PID: {}", self.pid);
 
             #[cfg(windows)]
             {
-                if let Err(e) = child.start_kill() {
-                    log::warn!("Child kill command failed: {}", e);
-                }
-                let _ = tokio::time::timeout(Duration::from_secs(1), child.wait()).await;
+                // На Windows важно делать kill, чтобы драйвер TUN гарантированно отпустило
+                let _ = child.start_kill();
             }
-
             #[cfg(not(windows))]
             {
-                if let Err(e) = child.kill().await {
-                    log::warn!("Graceful kill failed: {}", e);
-                }
-                let _ = tokio::time::timeout(Duration::from_millis(1000), child.wait()).await;
+                let _ = child.kill().await;
             }
+
+            // Ждем завершения, чтобы не плодить зомби
+            let _ = tokio::time::timeout(Duration::from_secs(2), child.wait()).await;
         }
     }
 
