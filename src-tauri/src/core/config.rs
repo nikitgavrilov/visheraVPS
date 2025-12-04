@@ -59,9 +59,13 @@ impl std::fmt::Display for RoutingMode {
 }
 
 pub fn validate_rule_filename(filename: &str) -> Result<String, VisheraError> {
-    if filename.contains('/') || filename.contains('\\') || filename.contains("..") {
+    if std::path::Path::new(filename)
+        .file_name()
+        .and_then(|s| s.to_str())
+        != Some(filename)
+    {
         return Err(VisheraError::InvalidConfig(
-            "Path traversal detected".to_string(),
+            "Path traversal detected or invalid filename".to_string(),
         ));
     }
     if !ALLOWED_RULE_FILES.contains(&filename) {
@@ -72,6 +76,78 @@ pub fn validate_rule_filename(filename: &str) -> Result<String, VisheraError> {
     }
     Ok(filename.to_string())
 }
+
+// --- Вспомогательные структуры для DNS Routing ---
+
+struct DnsRouteData {
+    proxy_domains: Vec<String>,
+    proxy_suffixes: Vec<String>,
+    proxy_keywords: Vec<String>,
+    direct_domains: Vec<String>,
+    direct_suffixes: Vec<String>,
+    direct_keywords: Vec<String>,
+}
+
+impl DnsRouteData {
+    fn new() -> Self {
+        Self {
+            proxy_domains: Vec::new(),
+            proxy_suffixes: Vec::new(),
+            proxy_keywords: Vec::new(),
+            direct_domains: Vec::new(),
+            direct_suffixes: Vec::new(),
+            direct_keywords: Vec::new(),
+        }
+    }
+}
+
+/// Извлекает домены из правил маршрутизации для синхронизации с DNS
+fn extract_domains_from_rules(rules: &[serde_json::Value]) -> DnsRouteData {
+    let mut data = DnsRouteData::new();
+
+    for rule in rules {
+        let outbound = rule.get("outbound").and_then(|v| v.as_str()).unwrap_or("");
+
+        let (domains_target, suffixes_target, keywords_target) = match outbound {
+            "proxy" => (
+                &mut data.proxy_domains,
+                &mut data.proxy_suffixes,
+                &mut data.proxy_keywords,
+            ),
+            "direct" | "block" => (
+                &mut data.direct_domains,
+                &mut data.direct_suffixes,
+                &mut data.direct_keywords,
+            ),
+            _ => continue,
+        };
+
+        if let Some(arr) = rule.get("domain").and_then(|v| v.as_array()) {
+            for d in arr {
+                if let Some(s) = d.as_str() {
+                    domains_target.push(s.to_string());
+                }
+            }
+        }
+        if let Some(arr) = rule.get("domain_suffix").and_then(|v| v.as_array()) {
+            for d in arr {
+                if let Some(s) = d.as_str() {
+                    suffixes_target.push(s.to_string());
+                }
+            }
+        }
+        if let Some(arr) = rule.get("domain_keyword").and_then(|v| v.as_array()) {
+            for d in arr {
+                if let Some(s) = d.as_str() {
+                    keywords_target.push(s.to_string());
+                }
+            }
+        }
+    }
+    data
+}
+
+// --------------------------------------------------
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct VisheraConfig {
@@ -97,7 +173,6 @@ impl VisheraConfig {
             .to_string();
         let port = url.port().unwrap_or(443);
 
-        // Parse query parameters
         let q: HashMap<String, String> = url.query_pairs().into_owned().collect();
 
         let mut outbound = serde_json::Map::new();
@@ -147,9 +222,7 @@ impl VisheraConfig {
 
         outbound.insert("tls".to_string(), serde_json::Value::Object(tls));
 
-        // =========================================================================
-        // ЛОГИКА АВТОМАТИЧЕСКОГО ПРИМЕНЕНИЯ DNS СКАНЕРА
-        // =========================================================================
+        // Автоматическое применение результатов сканирования DNS
         let mut loaded_dns_config = None;
         let mut loaded_scan_result = None;
 
@@ -167,9 +240,9 @@ impl VisheraConfig {
                 };
 
                 log::info!(
-                    "⚡ Auto-DNS Config Loaded: {} | Best: {:?}",
+                    "⚡ Auto-DNS Config Loaded: {} | Best Proxy DNS: {:?}",
                     status_msg,
-                    scan.best_overall.first()
+                    scan.best_secure.first()
                 );
 
                 loaded_dns_config = Some(dns_tester.generate_singbox_dns_config(&scan));
@@ -182,7 +255,6 @@ impl VisheraConfig {
                 log::warn!("⚠️ DNS Cache Read Error: {}", e);
             }
         }
-        // =========================================================================
 
         Ok(VisheraConfig {
             proxy: serde_json::Value::Object(outbound),
@@ -194,7 +266,6 @@ impl VisheraConfig {
         })
     }
 
-    /// Резолвит адрес сервера (vless) в IPv4 для ускорения старта.
     pub async fn resolve_server_ip(&mut self) -> Result<(), String> {
         if let Some(obj) = self.proxy.as_object_mut() {
             if let Some(server_val) = obj.get("server").and_then(|v| v.as_str()) {
@@ -225,6 +296,7 @@ impl VisheraConfig {
     pub async fn to_singbox_config(&self) -> Result<String, VisheraError> {
         self.validate()?;
 
+        // 1. ЗАГРУЖАЕМ ПРАВИЛА МАРШРУТИЗАЦИИ
         let (route_rules, final_outbound) = match self.routing_mode {
             RoutingMode::Global => (self.generate_global_rules(), "proxy".to_string()),
             RoutingMode::CustomRu => {
@@ -237,24 +309,17 @@ impl VisheraConfig {
             }
         };
 
-        // --- ГЕНЕРАЦИЯ DNS БЛОКА ---
-        let dns_block = if let Some(dc) = &self.dns_config {
-            if dc.get("servers").is_some() {
-                dc.clone()
-            } else {
-                self.generate_dynamic_dns_config(dc)
-            }
-        } else {
-            self.generate_fallback_dns_config()
-        };
-        // --------------------------
+        // 2. ИЗВЛЕКАЕМ ДОМЕНЫ ДЛЯ DNS
+        let dns_route_data = extract_domains_from_rules(&route_rules);
 
+        // 3. ГЕНЕРАЦИЯ DNS БЛОКА
+        let dns_block = self.generate_dynamic_dns_config(&dns_route_data, &final_outbound);
+
+        // 4. СБОРКА ИТОГОВОГО JSON
         let config = serde_json::json!({
             "log": { "level": "info", "timestamp": true },
             "dns": dns_block,
             "inbounds": [
-                // ТЕХНИЧЕСКИЙ ПОРТ ДЛЯ FAST-CHECK ПОДКЛЮЧЕНИЯ
-                // Позволяет определить успешный старт без чтения логов
                 {
                     "type": "mixed",
                     "tag": "health-check-in",
@@ -263,14 +328,13 @@ impl VisheraConfig {
                     "sniff": false,
                     "set_system_proxy": false
                 },
-                // Основной TUN интерфейс
                 {
                     "type": "tun",
                     "tag": "tun-in",
                     "interface_name": TUN_INTERFACE,
                     "mtu": TUN_MTU,
                     "inet4_address": INET4_ADDRESS,
-                    "strict_route": true,
+                    "strict_route": false,
                     "auto_route": true,
                     "domain_strategy": "ipv4_only",
                     "stack": "gvisor",
@@ -341,51 +405,149 @@ impl VisheraConfig {
         ]
     }
 
-    fn generate_fallback_dns_config(&self) -> serde_json::Value {
-        serde_json::json!({
-            "servers": [
-                {"tag":"local","address":"8.8.8.8","detour":"direct"},
-                {"tag":"remote","address":"1.1.1.1","detour":"proxy"}
-            ],
-            "rules": [
-                {"outbound":"direct","server":"local"},
-                {"outbound":"proxy","server":"remote"}
-            ],
-            "final": "local",
-            "strategy": "ipv4_only"
-        })
-    }
+    fn generate_dynamic_dns_config(
+        &self,
+        route_data: &DnsRouteData,
+        final_outbound_tag: &str,
+    ) -> serde_json::Value {
+        let (proxy_servers_ips, direct_servers_ips) =
+            if let Some(scan_result) = &self.dns_scan_result {
+                (
+                    scan_result.best_secure.clone(),
+                    scan_result.best_udp.clone(),
+                )
+            } else if let Some(dns_cfg) = &self.dns_config {
+                let p = dns_cfg["proxy_addresses"]
+                    .as_array()
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_else(|| {
+                        FALLBACK_PROXY_SERVERS
+                            .iter()
+                            .map(|&s| s.to_string())
+                            .collect()
+                    });
+                let d = dns_cfg["direct_addresses"]
+                    .as_array()
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_str().map(String::from))
+                            .collect()
+                    })
+                    .unwrap_or_else(|| {
+                        FALLBACK_DIRECT_SERVERS
+                            .iter()
+                            .map(|&s| s.to_string())
+                            .collect()
+                    });
+                (p, d)
+            } else {
+                (
+                    FALLBACK_PROXY_SERVERS
+                        .iter()
+                        .map(|&s| s.to_string())
+                        .collect(),
+                    FALLBACK_DIRECT_SERVERS
+                        .iter()
+                        .map(|&s| s.to_string())
+                        .collect(),
+                )
+            };
 
-    fn generate_dynamic_dns_config(&self, dns_config: &serde_json::Value) -> serde_json::Value {
-        let direct_servers: Vec<&str> = dns_config["direct_addresses"]
-            .as_array()
-            .map(|arr| arr.iter().filter_map(|v| v.as_str()).take(6).collect())
-            .unwrap_or_else(|| FALLBACK_DIRECT_SERVERS[..6].to_vec());
-
-        let proxy_servers: Vec<&str> = dns_config["proxy_addresses"]
-            .as_array()
-            .map(|arr| arr.iter().filter_map(|v| v.as_str()).take(6).collect())
-            .unwrap_or_else(|| FALLBACK_PROXY_SERVERS[..6].to_vec());
-
-        let servers: Vec<serde_json::Value> = proxy_servers
+        let servers: Vec<serde_json::Value> = proxy_servers_ips
             .iter()
             .enumerate()
-            .map(|(i, &server)| {
-                serde_json::json!({ "tag": format!("proxy-dns-{}", i), "address": server, "detour": "proxy" })
+            .map(|(i, server)| {
+                serde_json::json!({
+                    "tag": format!("proxy-dns-{}", i),
+                    "address": server,
+                    "detour": "proxy"
+                })
             })
-            .chain(direct_servers.iter().enumerate().map(|(i, &server)| {
-                serde_json::json!({ "tag": format!("direct-dns-{}", i), "address": server })
+            .chain(direct_servers_ips.iter().enumerate().map(|(i, server)| {
+                serde_json::json!({
+                    "tag": format!("direct-dns-{}", i),
+                    "address": server,
+                    "detour": "direct"
+                })
             }))
             .collect();
 
-        let rules: Vec<serde_json::Value> = (0..6)
-            .map(|i| serde_json::json!({ "outbound": "proxy", "server": format!("proxy-dns-{}", i) }))
-            .chain((0..6).map(|i| serde_json::json!({ "outbound": "direct", "server": format!("direct-dns-{}", i) })))
-            .collect();
+        let mut rules = Vec::new();
+
+        if !route_data.proxy_domains.is_empty()
+            || !route_data.proxy_suffixes.is_empty()
+            || !route_data.proxy_keywords.is_empty()
+        {
+            let mut rule = serde_json::Map::new();
+            rule.insert("server".to_string(), "proxy-dns-0".into());
+
+            if !route_data.proxy_domains.is_empty() {
+                rule.insert(
+                    "domain".to_string(),
+                    serde_json::json!(route_data.proxy_domains),
+                );
+            }
+            if !route_data.proxy_suffixes.is_empty() {
+                rule.insert(
+                    "domain_suffix".to_string(),
+                    serde_json::json!(route_data.proxy_suffixes),
+                );
+            }
+            if !route_data.proxy_keywords.is_empty() {
+                rule.insert(
+                    "domain_keyword".to_string(),
+                    serde_json::json!(route_data.proxy_keywords),
+                );
+            }
+            rules.push(serde_json::Value::Object(rule));
+        }
+
+        if !route_data.direct_domains.is_empty()
+            || !route_data.direct_suffixes.is_empty()
+            || !route_data.direct_keywords.is_empty()
+        {
+            let mut rule = serde_json::Map::new();
+            rule.insert("server".to_string(), "direct-dns-0".into());
+
+            if !route_data.direct_domains.is_empty() {
+                rule.insert(
+                    "domain".to_string(),
+                    serde_json::json!(route_data.direct_domains),
+                );
+            }
+            if !route_data.direct_suffixes.is_empty() {
+                rule.insert(
+                    "domain_suffix".to_string(),
+                    serde_json::json!(route_data.direct_suffixes),
+                );
+            }
+            if !route_data.direct_keywords.is_empty() {
+                rule.insert(
+                    "domain_keyword".to_string(),
+                    serde_json::json!(route_data.direct_keywords),
+                );
+            }
+            rules.push(serde_json::Value::Object(rule));
+        }
+
+        let final_dns = if final_outbound_tag == "proxy" {
+            "proxy-dns-0"
+        } else {
+            "direct-dns-0"
+        };
 
         serde_json::json!({
-            "servers": servers, "rules": rules, "final": "direct-dns-0",
-            "strategy": "ipv4_only", "disable_cache": false, "disable_expire": false, "independent_cache": true
+            "servers": servers,
+            "rules": rules,
+            "final": final_dns,
+            "strategy": "ipv4_only",
+            "disable_cache": false,
+            "disable_expire": false,
+            "independent_cache": true
         })
     }
 

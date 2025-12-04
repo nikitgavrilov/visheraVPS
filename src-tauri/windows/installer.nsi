@@ -4,7 +4,7 @@
 
 !define APP_NAME "Vishera"
 !define COMPANY_NAME "VisheraLTD" 
-!define VERSION "0.1.5"
+!define VERSION "0.1.6"
 
 Name "${APP_NAME}"
 OutFile "${APP_NAME}-setup.exe"
