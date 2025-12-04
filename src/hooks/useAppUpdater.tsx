@@ -7,6 +7,8 @@ import { useSnackbar, SnackbarKey } from "notistack"
 import { useTranslation } from "react-i18next"
 import { useAppDispatch, useAppSelector } from "../store/hooks"
 import { setIsUpdating } from "../store/slices/system.slice"
+import { setConnectionStatus } from "../store/slices/connection.slice"
+import { disconnect } from "../config/tauri.commands.config"
 import styles from "../components/UI/Notification/Notification.module.scss"
 
 // Простая SVG иконка "Download/Update" (замена эмодзи)
@@ -61,15 +63,26 @@ export const useAppUpdater = () => {
                 className={styles.updateButton}
                 onClick={async () => {
                   try {
-                    // БЛОКИРУЕМ ИНТЕРФЕЙС ГЛОБАЛЬНО
+                    // 1. БЛОКИРУЕМ ИНТЕРФЕЙС ГЛОБАЛЬНО
                     dispatch(setIsUpdating(true))
 
                     // Закрываем уведомление, так как появится оверлей
                     closeSnackbar(key)
 
-                    // Хотя оверлей перекроет снекбар, можно оставить логику для дебага в консоли
-                    console.log("Starting download...")
+                    // 2. ПРИНУДИТЕЛЬНЫЙ РАЗРЫВ СОЕДИНЕНИЯ
+                    // Это необходимо, чтобы освободить процесс sing-box/exe перед обновлением
+                    console.log("🔌 Stopping connection before update...")
+                    try {
+                      await disconnect()
+                      // Обновляем статус в Redux для консистентности (хоть интерфейс и перекрыт)
+                      dispatch(setConnectionStatus({ connected: false, running: true }))
+                    } catch (disconnectError) {
+                      // Если уже отключено или ошибка, просто логируем и продолжаем обновление
+                      console.warn("⚠️ Disconnect attempt failed (ignoring):", disconnectError)
+                    }
 
+                    // 3. ЗАГРУЗКА И УСТАНОВКА
+                    console.log("Starting download...")
                     await update.downloadAndInstall((event: any) => {
                       switch (event.event) {
                         case "Started":
