@@ -194,6 +194,7 @@ impl VisheraManager {
                 Ok(process) => {
                     let pid = process.pid;
 
+                    // --- КРИТИЧЕСКАЯ ПРОВЕРКА "POST-START" ---
                     tokio::time::sleep(Duration::from_millis(200)).await;
 
                     if !self.api_client.health_check().await {
@@ -274,10 +275,10 @@ impl VisheraManager {
             .select_outbound("proxy", location_id)
             .await?;
 
-        // 2. Очистка DNS (чтобы старые IP не мешали)
+        // 2. Очистка DNS
         let _ = self.api_client.clear_dns_cache().await;
 
-        // 3. Закрытие соединений (чтобы разорвать "залипшие" сессии браузера)
+        // 3. Закрытие соединений
         log::info!("✂️ Closing all connections to force traffic through new node...");
         if let Err(e) = self.api_client.close_all_connections().await {
             log::warn!("⚠️ Failed to close old connections (non-fatal): {}", e);
@@ -332,10 +333,17 @@ impl VisheraManager {
             }
 
             if cfg!(windows) {
-                let _ = std::process::Command::new("taskkill")
-                    .arg("/F")
-                    .arg("/IM")
-                    .arg(binary_name)
+                // ИМПОРТ ДЛЯ std::process::Command на Windows
+                use std::os::windows::process::CommandExt;
+                const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+                let mut cmd = std::process::Command::new("taskkill");
+                cmd.arg("/F").arg("/IM").arg(binary_name);
+
+                // УБРАН UNSAFE: В стабильном Rust этот метод безопасен
+                cmd.creation_flags(CREATE_NO_WINDOW);
+
+                let _ = cmd
                     .stdout(std::process::Stdio::null())
                     .stderr(std::process::Stdio::null())
                     .status();

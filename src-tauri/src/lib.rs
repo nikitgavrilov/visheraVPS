@@ -1,4 +1,7 @@
 // src/lib.rs
+// Подавляем ворнинги, если компилятор решит, что unsafe не нужен
+#![allow(unused_unsafe)]
+
 pub mod api;
 pub mod core;
 pub mod error;
@@ -16,9 +19,8 @@ pub use core::session::SessionManager;
 pub use error::VisheraError;
 pub use services::db::DatabaseManager;
 pub use services::dns::{DnsScanResult, DnsTester};
-// NEW EXPORT
-pub use services::singbox_api::SingBoxClient;
 pub use services::net::{measure_latency as ping_server, measure_latency_batch};
+pub use services::singbox_api::SingBoxClient;
 pub use state::{
     get_auth_manager, get_database_manager, get_vishera_manager, is_backend_initialized,
 };
@@ -52,29 +54,22 @@ pub struct CustomRuleRequest {
     pub ip_cidrs: Vec<String>,
 }
 
-// Wrapper for reading the JSON file structure
 #[derive(Debug, Deserialize)]
 struct ProcessRoutingRoot {
     rules: Vec<ProcessRoutingItem>,
 }
 
-// Full mapping of the item in process_routing.json
 #[derive(Debug, Deserialize)]
 struct ProcessRoutingItem {
     name: String,
-
     #[serde(default)]
     process_names: Vec<String>,
-
     #[serde(default)]
     domains: Vec<String>,
-
     #[serde(default)]
     domain_suffixes: Vec<String>,
-
     #[serde(default)]
     domain_keywords: Vec<String>,
-
     #[serde(default)]
     ip_cidrs: Vec<String>,
 }
@@ -107,21 +102,18 @@ pub fn get_app_data_file(filename: &str) -> Result<PathBuf, VisheraError> {
 }
 
 fn find_source_asset(filename: &str) -> Option<PathBuf> {
-    // 1. Dev environment (current dir)
     if let Ok(cwd) = std::env::current_dir() {
         let dev_path = cwd.join("configs").join(filename);
         if dev_path.exists() {
             return Some(dev_path);
         }
     }
-    // 2. Prod environment (near exe)
     if let Ok(exe) = std::env::current_exe() {
         if let Some(parent) = exe.parent() {
             let prod_path = parent.join("configs").join(filename);
             if prod_path.exists() {
                 return Some(prod_path);
             }
-            // Fallback for some installer structures
             let prod_path_up = parent.join("../configs").join(filename);
             if prod_path_up.exists() {
                 return Some(prod_path_up);
@@ -131,14 +123,12 @@ fn find_source_asset(filename: &str) -> Option<PathBuf> {
     None
 }
 
-/// Ensures configs exist in AppData so they can be read uniformly
 fn ensure_static_configs() -> Result<(), VisheraError> {
     let target_dir = get_configs_dir()?;
     let files_to_sync = vec!["process_routing.json", "custom_routing_ru.json"];
 
     for filename in files_to_sync {
         let target_path = target_dir.join(filename);
-        // Copy if missing or in debug mode (to apply dev updates)
         if !target_path.exists() || cfg!(debug_assertions) {
             if let Some(source_path) = find_source_asset(filename) {
                 log::info!("⚙️ Syncing config '{}' to AppData...", filename);
@@ -158,13 +148,10 @@ fn ensure_static_configs() -> Result<(), VisheraError> {
 
 pub async fn init_vishera_backend() -> Result<(), VisheraError> {
     let app_dir = get_app_data_dir()?;
-
-    // 1. Prepare configs in AppData
     if let Err(e) = ensure_static_configs() {
         log::error!("Config sync failed: {}", e);
     }
 
-    // 2. Find Sing-Box binary
     let singbox_filename = if cfg!(windows) {
         "sing-box.exe"
     } else {
@@ -205,10 +192,8 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
         );
     }
 
-    // 3. Init State Managers
     let api_url = "https://visheramoscowdb.com";
     let db_manager = Arc::new(DatabaseManager::new(api_url).await?);
-
     let auth_manager = Arc::new(AuthManager::new(db_manager.clone()));
     let vishera_manager = Arc::new(Mutex::new(VisheraManager::new(singbox_path)));
 
@@ -230,7 +215,6 @@ pub async fn generate_optimized_dns_config() -> Result<serde_json::Value, Visher
     Ok(tester.generate_singbox_dns_config(&scan_result))
 }
 
-/// Core logic to generate custom_routing.json
 pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), VisheraError> {
     let configs_dir = get_configs_dir()?;
     let target_path = configs_dir.join("custom_routing.json");
@@ -245,26 +229,17 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
     let mut process_db: Vec<ProcessRoutingItem> = Vec::new();
 
     if process_db_path.exists() {
-        match fs::read_to_string(&process_db_path) {
-            Ok(content) => match serde_json::from_str::<ProcessRoutingRoot>(&content) {
-                Ok(root) => {
-                    process_db = root.rules;
-                    log::info!("📚 Loaded DB: {} defined services", process_db.len());
-                }
-                Err(e) => {
-                    log::error!("❌ JSON Parse error: {}", e);
-                }
-            },
-            Err(e) => log::error!("❌ IO Read Error: {}", e),
+        if let Ok(content) = fs::read_to_string(&process_db_path) {
+            if let Ok(root) = serde_json::from_str::<ProcessRoutingRoot>(&content) {
+                process_db = root.rules;
+                log::info!("📚 Loaded DB: {} defined services", process_db.len());
+            }
         }
-    } else {
-        log::warn!("⚠️ process_routing.json NOT FOUND. Only manual rules will apply.");
     }
 
     if !req.process_names.is_empty() {
         for requested_app in &req.process_names {
             let search = requested_app.trim().to_lowercase();
-
             if let Some(item) = process_db.iter().find(|i| i.name.to_lowercase() == search) {
                 if !item.process_names.is_empty() {
                     matched_process_names.extend(item.process_names.clone());
@@ -308,40 +283,18 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
     matched_ip_cidrs.dedup();
 
     let mut rules = Vec::new();
-
-    rules.push(json!({
-        "protocol": "bittorrent",
-        "outbound": "direct"
-    }));
-
-    rules.push(json!({
-        "type": "logical",
-        "mode": "or",
-        "rules": [
-             { "ip_is_private": true },
-             { "protocol": ["dns", "mdns", "ssdp", "llmnr"] }, 
-             { "process_name": ["svchost.exe", "System", "ntoskrnl.exe", "lsass.exe", "wininit.exe", "services.exe", "csrss.exe", "explorer.exe", "smartscreen.exe"] }
-        ],
-        "outbound": "direct"
-    }));
+    rules.push(json!({ "protocol": "bittorrent", "outbound": "direct" }));
+    rules.push(json!({ "type": "logical", "mode": "or", "rules": [ { "ip_is_private": true }, { "protocol": ["dns", "mdns", "ssdp", "llmnr"] }, { "process_name": ["svchost.exe", "System", "ntoskrnl.exe", "lsass.exe", "wininit.exe", "services.exe", "csrss.exe", "explorer.exe", "smartscreen.exe"] } ], "outbound": "direct" }));
 
     let youtube_detected = matched_domains.iter().any(|d| d.contains("youtube"))
         || matched_keywords.iter().any(|k| k.contains("youtube"));
-
     if youtube_detected {
-        rules.push(json!({
-            "protocol": "udp",
-            "port": 443,
-            "domain_suffix": [".youtube.com", ".googlevideo.com"],
-            "domain_keyword": ["youtube", "googlevideo"],
-            "outbound": "block"
-        }));
+        rules.push(json!({ "protocol": "udp", "port": 443, "domain_suffix": [".youtube.com", ".googlevideo.com"], "domain_keyword": ["youtube", "googlevideo"], "outbound": "block" }));
     }
 
     if !matched_process_names.is_empty() {
         rules.push(json!({ "process_name": matched_process_names, "outbound": "proxy" }));
     }
-
     if !matched_domains.is_empty() {
         rules.push(json!({ "domain": matched_domains, "outbound": "proxy" }));
     }
@@ -356,22 +309,14 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
     }
 
     if !rules.is_empty() {
-        rules.push(json!({
-            "protocol": ["stun", "dtls"],
-            "outbound": "proxy"
-        }));
+        rules.push(json!({ "protocol": ["stun", "dtls"], "outbound": "proxy" }));
     }
 
-    let output_json = json!({
-        "route_rules": rules,
-        "final_outbound": "direct"
-    });
-
+    let output_json = json!({ "route_rules": rules, "final_outbound": "direct" });
     if let Err(e) = fs::write(&target_path, serde_json::to_string_pretty(&output_json)?) {
         log::error!("❌ Failed to write custom_routing.json: {}", e);
         return Err(VisheraError::IoError(e));
     }
-
     log::info!("💾 Config generated. Rules: {}", rules.len());
     Ok(())
 }
@@ -408,18 +353,19 @@ pub async fn quick_disconnect() -> Result<VisheraStatus, VisheraError> {
 
 pub fn run() {
     if std::env::var("RUST_LOG").is_err() {
-        std::env::set_var("RUST_LOG", "info");
+        // --- FIX: THIS IS UNSAFE ---
+        unsafe {
+            std::env::set_var("RUST_LOG", "info");
+        }
     }
     env_logger::init();
-
     log::info!("🚀 Starting Vishera Tauri Application...");
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            log::info!("Second instance launched. Focusing existing window.");
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.show();
-                let _ = window.set_focus();
+                let _ = window.unminimize();
             }
         }))
         .plugin(tauri_plugin_fs::init())
@@ -438,22 +384,7 @@ pub fn run() {
             tauri::async_runtime::spawn(async move {
                 log::info!("🔄 [Startup] Launching background DNS auto-optimization...");
                 let tester = services::dns::DnsTester::new();
-                match tester.auto_configure_dns().await {
-                    Ok(result) => {
-                        log::info!("✅ [Startup] DNS optimized successfully!");
-                        log::info!(
-                            "   Best Proxy DNS (Secure): {:?}",
-                            result.best_secure.first()
-                        );
-                        log::info!("   Best Direct DNS (UDP):   {:?}", result.best_udp.first());
-                    }
-                    Err(e) => {
-                        log::warn!(
-                            "⚠️ [Startup] DNS Scan warning: {}. Using previous/fallback settings.",
-                            e
-                        );
-                    }
-                }
+                let _ = tester.auto_configure_dns().await;
             });
 
             let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
@@ -466,24 +397,14 @@ pub fn run() {
                 .icon(app.default_window_icon().unwrap().clone())
                 .on_menu_event(|app, event| match event.id().as_ref() {
                     "quit" => {
-                        log::info!("🛑 Quit requested from Tray. Disconnecting VPN before exit...");
                         let app_handle = app.clone();
-
                         tauri::async_runtime::spawn(async move {
-                            match quick_disconnect().await {
-                                Ok(_) => log::info!("✅ VPN disconnected successfully."),
-                                Err(e) => log::warn!("⚠️ Warning during disconnect on quit: {}", e),
-                            }
-
+                            let _ = quick_disconnect().await;
                             if is_backend_initialized() {
                                 let manager = get_vishera_manager();
                                 let manager_guard = manager.lock().await;
-                                if let Err(e) = manager_guard.force_cleanup().await {
-                                    log::error!("❌ Failed to force cleanup zombies: {}", e);
-                                }
+                                let _ = manager_guard.force_cleanup().await;
                             }
-
-                            log::info!("👋 Exiting application now.");
                             app_handle.exit(0);
                         });
                     }
@@ -491,7 +412,6 @@ pub fn run() {
                         if let Some(window) = app.get_webview_window("main") {
                             let _ = window.unminimize();
                             let _ = window.show();
-                            let _ = window.set_focus();
                         }
                     }
                     _ => {}
@@ -506,12 +426,10 @@ pub fn run() {
                         if let Some(window) = app.get_webview_window("main") {
                             let _ = window.unminimize();
                             let _ = window.show();
-                            let _ = window.set_focus();
                         }
                     }
                 })
                 .build(app)?;
-
             Ok(())
         })
         .on_window_event(|window, event| {
