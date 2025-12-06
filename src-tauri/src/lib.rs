@@ -16,6 +16,8 @@ pub use core::session::SessionManager;
 pub use error::VisheraError;
 pub use services::db::DatabaseManager;
 pub use services::dns::{DnsScanResult, DnsTester};
+// NEW EXPORT
+pub use services::singbox_api::SingBoxClient;
 pub use services::net::{measure_latency as ping_server, measure_latency_batch};
 pub use state::{
     get_auth_manager, get_database_manager, get_vishera_manager, is_backend_initialized,
@@ -230,7 +232,6 @@ pub async fn generate_optimized_dns_config() -> Result<serde_json::Value, Visher
 
 /// Core logic to generate custom_routing.json
 pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), VisheraError> {
-    // 1. Пути и инициализация (этого не хватало в прошлом сниппете)
     let configs_dir = get_configs_dir()?;
     let target_path = configs_dir.join("custom_routing.json");
 
@@ -240,7 +241,6 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
     let mut matched_keywords = Vec::new();
     let mut matched_ip_cidrs = Vec::new();
 
-    // 2. Загрузка базы process_routing.json
     let process_db_path = configs_dir.join("process_routing.json");
     let mut process_db: Vec<ProcessRoutingItem> = Vec::new();
 
@@ -261,7 +261,6 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
         log::warn!("⚠️ process_routing.json NOT FOUND. Only manual rules will apply.");
     }
 
-    // 3. Поиск по базе (по запросу из GUI)
     if !req.process_names.is_empty() {
         for requested_app in &req.process_names {
             let search = requested_app.trim().to_lowercase();
@@ -287,7 +286,6 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
         }
     }
 
-    // 4. Слияние с ручными вводами
     if !req.custom_process_names.is_empty() {
         matched_process_names.extend(req.custom_process_names);
     }
@@ -298,7 +296,6 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
         matched_ip_cidrs.extend(req.ip_cidrs);
     }
 
-    // 5. Очистка дубликатов
     matched_process_names.sort();
     matched_process_names.dedup();
     matched_domains.sort();
@@ -310,16 +307,13 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
     matched_ip_cidrs.sort();
     matched_ip_cidrs.dedup();
 
-    // 6. Генерация правил Sing-Box (новая "чистая" логика)
     let mut rules = Vec::new();
 
-    // 6.1 Блокировка/Пропуск P2P торрентов мимо прокси (важно!)
     rules.push(json!({
         "protocol": "bittorrent",
         "outbound": "direct"
     }));
 
-    // 6.2 Исключение системных процессов и локальной сети
     rules.push(json!({
         "type": "logical",
         "mode": "or",
@@ -331,7 +325,6 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
         "outbound": "direct"
     }));
 
-    // 6.3 Стабилизация YouTube (блок QUIC UDP)
     let youtube_detected = matched_domains.iter().any(|d| d.contains("youtube"))
         || matched_keywords.iter().any(|k| k.contains("youtube"));
 
@@ -345,12 +338,10 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
         }));
     }
 
-    // 6.4 ПРАВИЛА ДЛЯ ПРОЦЕССОВ (Sing-box сам перехватит нужные порты)
     if !matched_process_names.is_empty() {
         rules.push(json!({ "process_name": matched_process_names, "outbound": "proxy" }));
     }
 
-    // 6.5 Домены и IP
     if !matched_domains.is_empty() {
         rules.push(json!({ "domain": matched_domains, "outbound": "proxy" }));
     }
@@ -364,8 +355,6 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
         rules.push(json!({ "ip_cidr": matched_ip_cidrs, "outbound": "proxy" }));
     }
 
-    // 6.6 Универсальный помощник для WebRTC звонков и неизвестных exe
-    // UDP порты вырезаны, Sing-box найдет STUN/DTLS по сигнатурам.
     if !rules.is_empty() {
         rules.push(json!({
             "protocol": ["stun", "dtls"],
@@ -418,7 +407,6 @@ pub async fn quick_disconnect() -> Result<VisheraStatus, VisheraError> {
 }
 
 pub fn run() {
-    // Setup Logger (default to Info if not set)
     if std::env::var("RUST_LOG").is_err() {
         std::env::set_var("RUST_LOG", "info");
     }
@@ -427,7 +415,6 @@ pub fn run() {
     log::info!("🚀 Starting Vishera Tauri Application...");
 
     tauri::Builder::default()
-        // --- SINGLE INSTANCE LOCK ---
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             log::info!("Second instance launched. Focusing existing window.");
             if let Some(window) = app.get_webview_window("main") {
@@ -441,7 +428,6 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
-            // 1. Инициализация БД и структур
             tauri::async_runtime::block_on(async {
                 match init_vishera_backend().await {
                     Ok(_) => log::info!("✅ Vishera backend initialized and ready"),
@@ -449,7 +435,6 @@ pub fn run() {
                 }
             });
 
-            // 2. NEW: АВТОМАТИЧЕСКИЙ ЗАПУСК СКАНИРОВАНИЯ DNS В ФОНЕ
             tauri::async_runtime::spawn(async move {
                 log::info!("🔄 [Startup] Launching background DNS auto-optimization...");
                 let tester = services::dns::DnsTester::new();
@@ -471,7 +456,6 @@ pub fn run() {
                 }
             });
 
-            // 3. Setup Tray
             let quit_i = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let show_i = MenuItem::with_id(app, "show", "Show", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_i, &quit_i])?;
@@ -520,8 +504,6 @@ pub fn run() {
                     {
                         let app = tray.app_handle();
                         if let Some(window) = app.get_webview_window("main") {
-                            // ИСПРАВЛЕНИЕ: Всегда явно открываем и поднимаем окно
-                            // Это предотвращает "моментальное сворачивание" при двойном срабатывании события
                             let _ = window.unminimize();
                             let _ = window.show();
                             let _ = window.set_focus();
@@ -534,7 +516,6 @@ pub fn run() {
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                // Здесь логика "Minimize to Tray" остается без изменений (Issue 1 - это не баг, а фича)
                 window.hide().unwrap();
                 api.prevent_close();
             }

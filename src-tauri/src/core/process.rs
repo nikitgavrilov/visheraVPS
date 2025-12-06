@@ -1,7 +1,7 @@
 // src/core/process.rs
 
 use crate::error::VisheraError;
-use crate::utils::constants::HEALTH_CHECK_PORT;
+use crate::services::singbox_api::SingBoxClient;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::sync::{
@@ -10,7 +10,6 @@ use std::sync::{
 };
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::net::TcpStream;
 use tokio::process::{Child, Command};
 use tokio::sync::{Mutex, Notify};
 
@@ -141,16 +140,14 @@ impl SingBoxProcess {
             }
         });
 
-        // 5. STAGE 1 (Оптимизированный): Ждем порт или смерти процесса
-        // Это стандарт индустрии. Если порт открылся — ядро готово.
+        // 5. STAGE 1 (API Based Check): Ждем ответа от API или смерти процесса
 
-        log::info!("⏳ Connecting to core (PID: {})...", pid);
+        log::info!("⏳ Connecting to core API (PID: {})...", pid);
         let start_time = std::time::Instant::now();
-        let check_addr = format!("127.0.0.1:{}", HEALTH_CHECK_PORT);
+        let api_client = SingBoxClient::new();
         let mut success = false;
 
-        // Ждем до 5 секунд (обычно занимает < 200мс)
-        // Уменьшили таймаут с 10 до 5, т.к. 10 сек ждать ошибку — это боль для юзера
+        // Ждем до 5 секунд
         for _ in 0..50 {
             // А. Проверка жизни процесса
             match child.try_wait() {
@@ -162,15 +159,15 @@ impl SingBoxProcess {
                     )));
                 }
                 Ok(None) => {
-                    // Б. Проверка на фатальные логи (быстрее чем ждать TCP таймаут)
+                    // Б. Проверка на фатальные логи
                     if has_startup_error.load(Ordering::SeqCst) {
                         let _ = child.start_kill();
                         let msg = startup_err_msg.lock().await;
                         return Err(VisheraError::ProcessError(format!("Core failed: {}", msg)));
                     }
 
-                    // В. Проверка порта (Главный критерий успеха)
-                    if TcpStream::connect(&check_addr).await.is_ok() {
+                    // В. Проверка API (Главный критерий успеха)
+                    if api_client.health_check().await {
                         success = true;
                         break;
                     }
@@ -183,11 +180,11 @@ impl SingBoxProcess {
         if !success {
             let _ = child.start_kill();
             return Err(VisheraError::ProcessError(
-                "Connection timeout: Core did not start listening".into(),
+                "Connection timeout: Core API did not respond".into(),
             ));
         }
 
-        log::info!("✅ Core Ready in {:?}!", start_time.elapsed());
+        log::info!("✅ Core API Ready in {:?}!", start_time.elapsed());
 
         Ok(SingBoxProcess {
             child: Arc::new(Mutex::new(Some(child))),

@@ -12,6 +12,7 @@ use crate::{
     generate_optimized_dns_config, get_status as get_status_fn, CustomRuleRequest,
 };
 use serde_json;
+use std::collections::HashMap;
 
 // --- Helper Wrappers ---
 async fn cmd_quick_connect(uri: String, mode: RoutingMode) -> Result<VisheraStatus, VisheraError> {
@@ -67,7 +68,7 @@ fn validate_cidr(cidr: &str) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn connect(uri: String, mode: String) -> Result<VisheraStatus, String> {
-    log::info!("➡️ [CMD] connect invoked. Mode: {}", mode);
+    log::info!("➡️ [CMD] connect invoked (Legacy). Mode: {}", mode);
     validate_vless_uri(&uri)?;
     let routing_mode = match mode.as_str() {
         "global" => RoutingMode::Global,
@@ -166,6 +167,27 @@ pub async fn get_available_locations() -> Result<Vec<(String, String)>, String> 
         .map_err(|e| e.to_string())
 }
 
+// --- SMART CONNECT LOGIC ---
+fn are_servers_equal(
+    old_servers: &HashMap<String, String>,
+    new_servers: &HashMap<String, String>,
+) -> bool {
+    if old_servers.len() != new_servers.len() {
+        return false;
+    }
+    for (key, val) in old_servers {
+        match new_servers.get(key) {
+            Some(new_val) => {
+                if val != new_val {
+                    return false;
+                }
+            }
+            None => return false,
+        }
+    }
+    true
+}
+
 #[tauri::command]
 pub async fn connect_to_location(location: String, mode: String) -> Result<VisheraStatus, String> {
     log::info!("➡️ [CMD] connect_to_location: {} ({})", location, mode);
@@ -175,7 +197,12 @@ pub async fn connect_to_location(location: String, mode: String) -> Result<Vishe
     }
 
     let auth = get_auth_manager();
-    let _ = auth
+
+    // 1. Запоминаем текущую (старую) сессию ПЕРЕД обновлением
+    let old_session_opt = auth.get_current_session().await;
+
+    // 2. Получаем СВЕЖУЮ сессию с сервера
+    let fresh_session = auth
         .validate_session_with_refresh()
         .await
         .map_err(|e| e.to_string())?;
@@ -187,23 +214,53 @@ pub async fn connect_to_location(location: String, mode: String) -> Result<Vishe
         _ => return Err("Invalid routing mode".to_string()),
     };
 
-    let uri = auth
-        .check_location_access(&location)
-        .await
-        .map_err(|e| e.to_string())?;
-    validate_vless_uri(&uri)?;
-
-    log::info!("... Starting Core...");
     let manager = get_vishera_manager();
-    let config = VisheraConfig::from_vless_uri(&uri)
+    let manager_guard = manager.lock().await;
+
+    // 3. Проверяем статус процесса
+    let status = manager_guard.status().await;
+
+    if status.running && status.connected {
+        // Проверяем, изменились ли конфиги серверов
+        let need_restart = if let Some(old_s) = old_session_opt {
+            !are_servers_equal(&old_s.servers, &fresh_session.servers)
+        } else {
+            true // Если старой сессии нет, а процесс есть (странно), лучше перезагрузить
+        };
+
+        if !need_restart {
+            log::info!(
+                "🔄 Config match. Attempting API Hot-Swap to '{}'...",
+                location
+            );
+            match manager_guard.switch_server(&location).await {
+                Ok(_) => {
+                    log::info!("✨ Hot-swap successful!");
+                    return Ok(status);
+                }
+                Err(e) => {
+                    log::warn!("⚠️ Hot-swap failed: {}. Fallback to restart.", e);
+                }
+            }
+        } else {
+            log::info!("♻️ Server configuration changed in DB. Forcing restart to apply new keys.");
+        }
+    }
+
+    // 4. Полный старт (или рестарт при изменении конфига)
+    log::info!("🚀 Generating FRESH config and starting core...");
+
+    let config = VisheraConfig::from_user_session(&fresh_session, &location)
         .await
         .map_err(|e| e.to_string())?;
 
-    let guard = manager.lock().await;
-    guard.start(config, routing_mode).await.map_err(|e| {
-        log::error!("Core failed: {}", e);
-        e.to_string()
-    })
+    manager_guard
+        .start(config, routing_mode)
+        .await
+        .map_err(|e| {
+            log::error!("Core failed: {}", e);
+            e.to_string()
+        })
 }
 
 #[tauri::command]

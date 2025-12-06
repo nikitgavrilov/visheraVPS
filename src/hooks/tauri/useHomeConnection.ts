@@ -1,8 +1,8 @@
-// C:\Projects\current\Vishera\src\hooks\tauri\useHomeConnection.ts
+// src/hooks/tauri/useHomeConnection.ts
 
 import { useCallback, useEffect, useRef, useMemo } from "react"
 import {
-  connect,
+  connectToLocation, // Используем новую команду
   disconnect,
   ConnectionMode,
   VisheraStatus,
@@ -67,8 +67,9 @@ export const useHomeConnection = () => {
       dispatch(setValidationError("No server selected"))
       return false
     }
-    if (!selectedServer.uri?.startsWith("vless://")) {
-      dispatch(setValidationError("Invalid server URI format"))
+    // Для connectToLocation нам нужен ID, URI проверяется на бекенде
+    if (!selectedServer.id) {
+      dispatch(setValidationError("Invalid server ID"))
       return false
     }
     if (actualMode === "custom" && !isCustomModeActive()) {
@@ -81,14 +82,16 @@ export const useHomeConnection = () => {
 
   // --- CONNECT HELPER ---
   const connectWithRetry = useCallback(
-    async (uri: string, mode: ConnectionMode, maxRetries = 3) => {
+    async (locationId: string, mode: ConnectionMode, maxRetries = 2) => {
       for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-          console.log(`🔄 Connection attempt ${attempt}/${maxRetries}`)
-          if (attempt > 1) await new Promise(r => setTimeout(r, 2000))
+          console.log(`🔄 Connection/Switch attempt ${attempt}/${maxRetries} to ${locationId}`)
+          if (attempt > 1) await new Promise(r => setTimeout(r, 1000))
 
-          const result = await connect(uri, mode)
-          console.log("✅ Connection success:", result)
+          // ИСПОЛЬЗУЕМ connectToLocation ВМЕСТО connect
+          // Это позволяет бекенду решить: делать Hot-Swap через API или полный рестарт
+          const result = await connectToLocation(locationId, mode)
+          console.log("✅ Connection/Switch success:", result)
 
           dispatch(setConnectionStatus(result))
           dispatch(clearErrors())
@@ -104,59 +107,61 @@ export const useHomeConnection = () => {
     [dispatch]
   )
 
-  // --- CORE LOGIC: FORCE RECONNECT ---
+  // --- CORE LOGIC: FORCE RECONNECT / SWITCH ---
   const performForceReconnect = useCallback(
-    async (reason: string) => {
+    async (reason: string, forceFullRestart: boolean = false) => {
       // 1. Проверка блокировок
       if (operationLockRef.current) {
-        console.warn(`🚫 Reconnect (${reason}) ignored: Locked`)
+        console.warn(`🚫 Action (${reason}) ignored: Locked`)
         return
       }
 
       // 2. Валидация
       if (!selectedServer || !validateConnectionParams()) {
-        console.warn(`🚫 Reconnect (${reason}) aborted: Validation failed`)
+        console.warn(`🚫 Action (${reason}) aborted: Validation failed`)
         return
       }
 
       try {
         operationLockRef.current = true
-        console.log(`🚀 Starting Force Reconnect. Reason: ${reason}`)
+        console.log(`🚀 Starting Action. Reason: ${reason}. ForceRestart: ${forceFullRestart}`)
         dispatch(setIsReconnecting(true))
 
-        // 3. Отключение (если подключены)
-        if (status?.connected) {
-          console.log("🔌 Disconnecting...")
+        // 3. ЕСЛИ НУЖЕН ПОЛНЫЙ РЕСТАРТ (Смена режима или обновление правил)
+        // Мы явно отключаемся.
+        if (forceFullRestart && status?.connected) {
+          console.log("🔌 Disconnecting for full restart...")
           try {
             await disconnect()
           } catch (e) {
             console.warn("⚠️ Disconnect warning:", e)
           }
-
-          // ПАУЗА УМЕНЬШЕНА до 0.5с, т.к. бэкенд делает очистку сам
-          console.log("⏳ Waiting for UI sync (0.5s)...")
-          await new Promise(r => setTimeout(r, 500))
+          // Пауза для освобождения драйвера
+          await new Promise(r => setTimeout(r, 700))
         }
 
-        // 4. Генерация конфига
-        if (actualMode === "custom") {
+        // 4. Генерация правил (если Custom)
+        if (actualMode === "custom" && forceFullRestart) {
           console.log("⚙️ Generating custom rules...")
           await generateCustomRuleConfig()
-          console.log("⏳ Waiting for filesystem (0.5s)...")
-          await new Promise(r => setTimeout(r, 500))
+          await new Promise(r => setTimeout(r, 300))
         }
 
-        // 5. Подключение
-        console.log("🔗 Connecting...")
-        await connectWithRetry(selectedServer.uri, actualMode)
+        // 5. Подключение / Переключение
+        // Если мы НЕ отключались (forceFullRestart = false), бекенд попытается сделать Hot-Swap через API
+        console.log(`🔗 Connecting/Switching to ${selectedServer.id}...`)
+        
+        // Передаем ID сервера (ключ мапы), а не URI
+        await connectWithRetry(selectedServer.id.toString(), actualMode)
 
         // 6. Финал
         await refetchStatus()
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err)
-        console.error("❌ Reconnect failed:", msg)
+        console.error("❌ Action failed:", msg)
         dispatch(setConnectionError(msg))
-        dispatch(setConnectionStatus({ connected: false, running: true } as VisheraStatus))
+        // Если не удалось переключиться, обновляем статус, возможно мы упали
+        await refetchStatus() 
       } finally {
         operationLockRef.current = false
         dispatch(setIsReconnecting(false))
@@ -192,25 +197,23 @@ export const useHomeConnection = () => {
       return
     }
 
-    // Сценарий 1: Обновление правил
-    if (rulesChanged) {
-      if (status?.connected) {
+    // Сценарий 1: Обновление правил или смена режима (НУЖЕН РЕСТАРТ)
+    if (rulesChanged || (status?.connected && regimeChanged)) {
+        console.log("🔄 Configuration changed, requiring restart.")
         dispatch(clearReconnectFlag()) 
-        performForceReconnect("Custom Rules Update")
-        return
-      } else {
-        dispatch(clearReconnectFlag())
+        // True = Force Full Restart
+        performForceReconnect("Config/Regime Change", true)
+        
         prevServerIdRef.current = selectedServerId
         prevRegimeRef.current = currentRegime
         return
-      }
     }
 
-    // Сценарий 2: Смена настроек на лету
-    if (!isMount && status?.connected) {
-      if (serverChanged || regimeChanged) {
-        performForceReconnect("Settings Changed")
-      }
+    // Сценарий 2: Смена сервера (HOT SWAP)
+    if (!isMount && status?.connected && serverChanged && !regimeChanged) {
+        console.log("⚡ Server changed, attempting hot-swap...")
+        // False = Try API Hot-Swap first
+        performForceReconnect("Server Switch", false)
     }
 
     prevServerIdRef.current = selectedServerId
@@ -226,7 +229,7 @@ export const useHomeConnection = () => {
     performForceReconnect,
   ])
 
-  // --- MANUAL TOGGLE (Кнопка) ---
+  // --- MANUAL TOGGLE (Кнопка Power) ---
   const handlePowerToggle = useCallback(async () => {
     if (operationLockRef.current || isConnecting || isReconnecting) return
 
@@ -248,7 +251,7 @@ export const useHomeConnection = () => {
       return
     }
 
-    // ПОДКЛЮЧЕНИЕ
+    // ПОДКЛЮЧЕНИЕ (Первичный старт)
     if (!validateConnectionParams() || !selectedServer) return
 
     try {
@@ -261,7 +264,8 @@ export const useHomeConnection = () => {
         await new Promise(r => setTimeout(r, 500))
       }
 
-      await connectWithRetry(selectedServer.uri, actualMode)
+      // Используем connectToLocation и ID сервера
+      await connectWithRetry(selectedServer.id.toString(), actualMode)
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       dispatch(setConnectionError(msg))

@@ -24,7 +24,7 @@ tauri-plugin-os = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-shell = "2" 
 tauri-plugin-updater = "2"
-tauri-plugin-single-instance = "2" # <-- НОВЫЙ ПЛАГИН ДЛЯ БЛОКИРОВКИ ДУБЛИКАТОВ
+tauri-plugin-single-instance = "2"
 
 image = "0.24"
 
@@ -32,7 +32,8 @@ image = "0.24"
 clap = { version = "4.4", features = ["derive"] } 
 # -------------------
 
-# --- Network Client (REPLACEMENT FOR SQLX) ---
+# --- Network Client ---
+# Важно: features stream для логов и json для API
 reqwest = { version = "0.11", features = ["json", "stream", "rustls-tls"] }
 
 regex = "1.10"

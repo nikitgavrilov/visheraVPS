@@ -17,6 +17,11 @@ pub const INET4_ADDRESS: &str = "172.19.0.1/30";
 // Папка для всех конфигурационных файлов
 pub const CONFIGS_DIR: &str = "configs";
 
-// Порт для проверки жизни процесса (Health Check)
-// Используется для мгновенного определения успешного запуска
+// Порт для старого Health Check (оставляем как fallback для inbound)
 pub const HEALTH_CHECK_PORT: u16 = 23456;
+
+// --- SING-BOX API ---
+// Порт API контроллера (Clash API Compatible)
+pub const CONTROLLER_PORT: u16 = 9090;
+pub const CONTROLLER_HOST: &str = "127.0.0.1";
+pub const API_SECRET: &str = "vishera_secret_2025"; // Секрет для защиты API

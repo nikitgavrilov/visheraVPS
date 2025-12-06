@@ -4,6 +4,7 @@ use crate::core::config::RoutingMode;
 use crate::core::config::VisheraConfig;
 use crate::core::process::SingBoxProcess;
 use crate::error::VisheraError;
+use crate::services::singbox_api::SingBoxClient;
 use crate::utils::constants::TUN_INTERFACE;
 use serde::Serialize;
 use std::path::PathBuf;
@@ -120,6 +121,7 @@ pub struct VisheraManager {
     singbox_path: PathBuf,
     state: Arc<RwLock<ConnectionState>>,
     performance_metrics: Arc<PerformanceMetrics>,
+    api_client: SingBoxClient,
 }
 
 impl VisheraManager {
@@ -129,6 +131,7 @@ impl VisheraManager {
             singbox_path,
             state: Arc::new(RwLock::new(ConnectionState::Disconnected)),
             performance_metrics: Arc::new(PerformanceMetrics::new()),
+            api_client: SingBoxClient::new(),
         }
     }
 
@@ -147,9 +150,8 @@ impl VisheraManager {
         self.stop_internal().await;
         self.nuke_zombies().await;
 
-        // ВАЖНО: Даем Windows время (300мс) на полное удаление интерфейса Wintun.
-        // Если этого не сделать при быстром реконнекте, новый процесс упадет с ошибкой "Error creating interface".
-        tokio::time::sleep(Duration::from_millis(300)).await;
+        // ВАЖНО: Увеличиваем задержку до 500мс
+        tokio::time::sleep(Duration::from_millis(500)).await;
 
         // 2. Обновляем статус
         {
@@ -192,23 +194,29 @@ impl VisheraManager {
                 Ok(process) => {
                     let pid = process.pid;
 
-                    // --- КРИТИЧЕСКАЯ ПРОВЕРКА "POST-START" ---
-                    // Даже если spawn вернул Ok (порт открылся), процесс может упасть через 50мс
-                    // из-за ошибки драйвера TUN. Проверяем это.
                     tokio::time::sleep(Duration::from_millis(200)).await;
 
-                    if !process.is_alive().await {
-                        log::warn!("⚠️ Process PID {} died immediately after start (TUN/Driver error). Retrying...", pid);
-                        last_error = VisheraError::ProcessError(
-                            "Process died immediately after start".into(),
-                        );
-
-                        // Чистим перед следующей попыткой
+                    if !self.api_client.health_check().await {
+                        log::warn!("⚠️ Process PID {} API unresponsive immediately after start. Retrying...", pid);
+                        last_error =
+                            VisheraError::ProcessError("API died immediately after start".into());
                         self.nuke_zombies().await;
                         tokio::time::sleep(Duration::from_millis(500)).await;
                         continue;
                     }
-                    // -----------------------------------------
+
+                    // --- FORCE SERVER SELECTION OVERRIDE ---
+                    let target_tag = config.get_active_tag();
+                    log::info!(
+                        "📌 Enforcing initial server selection via API: {}",
+                        target_tag
+                    );
+                    if let Err(e) = self.api_client.select_outbound("proxy", target_tag).await {
+                        log::warn!("⚠️ Failed to enforce initial server selection: {}", e);
+                    } else {
+                        log::info!("✅ Initial server enforced successfully.");
+                    }
+                    // ----------------------------------------
 
                     log::info!("✅ Manager: Process Stable! PID: {}", pid);
                     self.performance_metrics.record_successful_connection();
@@ -237,7 +245,6 @@ impl VisheraManager {
                     self.nuke_zombies().await;
 
                     if attempt < max_retries {
-                        // Экспоненциальная задержка перед следующей попыткой
                         let backoff = 500 + (attempt * 500);
                         tokio::time::sleep(Duration::from_millis(backoff as u64)).await;
                     }
@@ -251,9 +258,37 @@ impl VisheraManager {
         Err(last_error)
     }
 
+    // --- NEW METHOD FOR HOT SWAP ---
+    pub async fn switch_server(&self, location_id: &str) -> Result<(), VisheraError> {
+        if !self.api_client.health_check().await {
+            return Err(VisheraError::NotRunning);
+        }
+
+        log::info!(
+            "⚡ Switching Selector 'proxy' to '{}' via API...",
+            location_id
+        );
+
+        // 1. Смена сервера
+        self.api_client
+            .select_outbound("proxy", location_id)
+            .await?;
+
+        // 2. Очистка DNS (чтобы старые IP не мешали)
+        let _ = self.api_client.clear_dns_cache().await;
+
+        // 3. Закрытие соединений (чтобы разорвать "залипшие" сессии браузера)
+        log::info!("✂️ Closing all connections to force traffic through new node...");
+        if let Err(e) = self.api_client.close_all_connections().await {
+            log::warn!("⚠️ Failed to close old connections (non-fatal): {}", e);
+        }
+
+        log::info!("✅ Server switched successfully via API!");
+        Ok(())
+    }
+
     pub async fn stop(&self) -> Result<VisheraStatus, VisheraError> {
         self.stop_internal().await;
-        // После остановки контрольный выстрел по зомби
         self.nuke_zombies().await;
         Ok(self.status().await)
     }
@@ -262,7 +297,6 @@ impl VisheraManager {
         {
             let mut w = self.state.write().await;
             if let ConnectionState::Disconnected = *w {
-                // Уже отключены
             } else {
                 *w = ConnectionState::Disconnecting;
             }
@@ -284,13 +318,11 @@ impl VisheraManager {
             "sing-box"
         };
 
-        // Запускаем очистку в блокирующем потоке, чтобы не тормозить async runtime
         let zombies_exist = tokio::task::spawn_blocking(move || {
             let mut sys = System::new_all();
             sys.refresh_processes();
             let mut count = 0;
 
-            // 1. Пытаемся убить через System API (мягко)
             for (pid, process) in sys.processes() {
                 if process.name().to_lowercase() == binary_name {
                     log::warn!("🧟 Found zombie PID {}. Terminating.", pid);
@@ -299,7 +331,6 @@ impl VisheraManager {
                 }
             }
 
-            // 2. На Windows добиваем через taskkill (жестко), чтобы освободить драйверы
             if cfg!(windows) {
                 let _ = std::process::Command::new("taskkill")
                     .arg("/F")
@@ -327,8 +358,8 @@ impl VisheraManager {
     pub async fn status(&self) -> VisheraStatus {
         let alive = {
             let proc_guard = self.active_process.lock().await;
-            if let Some(p) = proc_guard.as_ref() {
-                p.is_alive().await
+            if proc_guard.is_some() {
+                self.api_client.health_check().await
             } else {
                 false
             }
@@ -338,8 +369,8 @@ impl VisheraManager {
 
         if let ConnectionState::Connected { .. } = state {
             if !alive {
-                log::warn!("⚠️ Process died unexpectedly (Status Check)");
-                let err_st = ConnectionState::Error("Process crashed".into());
+                log::warn!("⚠️ Process API unresponsive (Status Check)");
+                let err_st = ConnectionState::Error("Core unresponsive".into());
                 {
                     let mut w = self.state.write().await;
                     *w = err_st.clone();
