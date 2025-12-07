@@ -2,208 +2,69 @@
   "rules": [
     {
       "name": "Discord",
-      "process_names": [
-        "Discord.exe", "updater.exe", "DiscordHookHelper.exe", 
-        "squirrel.exe", "Update.exe", "DiscordCanary.exe", 
-        "DiscordPTB.exe", "discord", "DiscordDevelopment.exe"
-      ],
-      "domains": [
-        "discord.com", "discordapp.com", "discordapp.net", 
-        "discord.gg", "discord.gift", "discord.media", "discord.new", 
-        "discord.store", "discord.tools", "discordstatus.com", 
-        "cdn.discordapp.com", "discordapp.io", "discordcdn.com", 
-        "updates.discord.com", "gateway.discord.gg", "media.discordapp.net", 
-        "images-ext-1.discordapp.net", "discord.app", "dl.discordapp.net", 
-        "voice.discord.gg", "status.discord.com", "dis.gd", "discord.dev",
-        "discord.co", "watchanimeattheoffice.com", "discordmerch.com",
-        "discord-attachments-uploads-prd.storage.googleapis.com"
-      ],
-      "domain_suffixes": [
-        ".discord.com", ".discordapp.com", ".discordapp.net", ".discord.gg", ".discordcdn.com", ".discord.media", ".discord.co"
-      ],
-      "domain_keywords": ["discord"],
-      "ip_cidrs": [
-        "162.158.0.0/15", "104.16.0.0/12", "172.64.0.0/13", 
-        "66.235.224.0/24", "162.245.207.0/24", "104.153.87.0/24", "35.196.0.0/16"
-      ]
-    },
-    {
-      "name": "Telegram",
-      "process_names": ["Telegram.exe", "telegram.exe", "Telegram Desktop.exe", "Unigram.exe"],
-      "domains": [
-        "telegram.org", "t.me", "telegram.me", "telesco.pe", 
-        "web.telegram.org", "telegram.dog", "core.telegram.org", 
-        "desktop.telegram.org", "venus.web.telegram.org", "pluto.web.telegram.org",
-        "api.telegram.org", "fragment.com", "graph.org", "tx.me",
-        "user-content.telegram.org"
-      ],
-      "domain_suffixes": [
-        ".telegram.org", ".t.me", ".telegram.me", ".telesco.pe", ".telegram.dog", ".fragment.com", ".graph.org", ".tx.me"
-      ],
-      "domain_keywords": ["telegram"],
-      "ip_cidrs": [
-        "91.108.4.0/22", "91.108.8.0/22", "91.108.12.0/22", "91.108.16.0/22", 
-        "91.108.20.0/22", "91.108.56.0/22", "95.161.64.0/20",
-        "149.154.160.0/20", "149.154.164.0/22", "149.154.168.0/22", "149.154.172.0/22"
-      ]
-    },
-    {
-      "name": "Instagram",
-      "process_names": [],
-      "domains": [
-        "instagram.com", "instagram.net", "cdninstagram.com", 
-        "imagedelivery.net", "licdn.com", "graph.instagram.com", "i.instagram.com", "ig.me"
-      ],
-      "domain_suffixes": [
-        ".instagram.com", ".instagram.net", ".cdninstagram.com", ".fbcdn.net", ".ig.me"
-      ],
-      "domain_keywords": ["instagram"],
-      "ip_cidrs": [
-        "31.13.24.0/21", "157.240.0.0/16", "179.60.192.0/22", "204.25.20.0/22"
-      ]
-    },
-    {
-      "name": "X",
-      "process_names": [],
-      "domains": [
-        "twitter.com", "twimg.com", "t.co", "twitterinc.com", "x.com", 
-        "video.twimg.com", "pbs.twimg.com", "ton.twimg.com", "abs.twimg.com",
-        "api.twitter.com", "upload.twitter.com", "abs.proxsy.io", "cms-twdigitalassets.com"
-      ],
-      "domain_suffixes": [
-        ".twitter.com", ".x.com", ".twimg.com", ".t.co", ".cms-twdigitalassets.com"
-      ],
-      "domain_keywords": ["twitter", "x"],
-      "ip_cidrs": [
-        "104.244.40.0/21", "104.244.48.0/22"
-      ]
+      "process_names": ["Discord.exe", "Update.exe", "DiscordCanary.exe", "DiscordPTB.exe"],
+      "site_rules": ["discord"],
+      "ip_rules": []
     },
     {
       "name": "YouTube",
       "process_names": [],
-      "domains": [
-        "youtube.com", "youtu.be", "googlevideo.com", "youtubei.googleapis.com", 
-        "ytimg.com", "youtube-nocookie.com", "youtube-ui.l.google.com", 
-        "yt-video-upload.l.google.com", "wide-youtube.l.google.com", 
-        "youtubekids.com", "yt3.ggpht.com", "i.ytimg.com", "s.ytimg.com", 
-        "www.youtube.com", "m.youtube.com", "youtube.googleapis.com", 
-        "nhacmp3youtube.com", "yt.be", "gvt1.com"
-      ],
-      "domain_suffixes": [
-        ".youtube.com", ".googlevideo.com", ".ytimg.com", ".ggpht.com", 
-        ".youtu.be", ".youtube-nocookie.com", ".youtubekids.com", ".gvt1.com"
-      ],
-      "domain_keywords": ["youtube", "googlevideo"],
-      "ip_cidrs": [
-        "172.217.0.0/16", "173.194.0.0/16", "74.125.0.0/16"
-      ]
+      "site_rules": ["youtube", "google"],
+      "ip_rules": []
+    },
+    {
+      "name": "Telegram",
+      "process_names": ["Telegram.exe", "Unigram.exe"],
+      "site_rules": ["telegram"],
+      "ip_rules": []
+    },
+    {
+      "name": "Instagram",
+      "process_names": [],
+      "site_rules": ["instagram", "facebook"],
+      "ip_rules": []
+    },
+    {
+      "name": "X (Twitter)",
+      "process_names": [],
+      "site_rules": ["twitter"],
+      "ip_rules": []
     },
     {
       "name": "Spotify",
-      "process_names": ["Spotify.exe", "SpotifyLauncher.exe", "SpotifyMigrator.exe"],
-      "domains": [
-        "spotify.com", "scdn.co", "spotifycdn.com", "spotifycdn.net", 
-        "spotilocal.com", "spotifyjobs.com", "audio-ak-spotify-com.akamaized.net", 
-        "heads-fa.spotify.com", "ap.spotify.com", "spclient.wg.spotify.com", 
-        "apresolve.spotify.com", "pscdn.co", "upgrade.spotify.com"
-      ],
-      "domain_suffixes": [
-        ".spotify.com", ".spotifycdn.com", ".scdn.co", ".spotifycdn.net", ".pscdn.co"
-      ],
-      "domain_keywords": ["spotify"],
-      "ip_cidrs": [
-        "194.68.28.0/22", "193.182.8.0/21", "35.186.224.0/24"
-      ]
-    },
-    {
-      "name": "TikTok",
-      "process_names": [],
-      "domains": [
-        "tiktok.com", "tiktokcdn.com", "tiktokv.com", "musical.ly", 
-        "tiktokcdn-us.com", "ibytedtos.com", "ipstatp.com", "byteoversea.com",
-        "tik-tokapi.com", "sf16-tiktokcdn-com.akamaized.net"
-      ],
-      "domain_suffixes": [
-        ".tiktok.com", ".tiktokcdn.com", ".tiktokv.com", ".musical.ly", ".byteoversea.com", ".tik-tokapi.com"
-      ],
-      "domain_keywords": ["tiktok"],
-      "ip_cidrs": []
+      "process_names": ["Spotify.exe", "SpotifyLauncher.exe"],
+      "site_rules": ["spotify"],
+      "ip_rules": []
     },
     {
       "name": "Twitch",
       "process_names": ["TwitchUI.exe", "TwitchAgent.exe"],
-      "domains": [
-        "twitch.tv", "ttvnw.net", "jtvnw.net", "twitchcdn.net", 
-        "video-edge.twitch.tv", "clips-media-assets.twitch.tv", "twitchsvc.net",
-        "ext-twitch.tv"
-      ],
-      "domain_suffixes": [
-        ".twitch.tv", ".ttvnw.net", ".jtvnw.net", ".twitchcdn.net", ".twitchsvc.net"
-      ],
-      "domain_keywords": ["twitch"],
-      "ip_cidrs": [
-        "192.108.239.0/24", "23.160.0.0/16"
-      ]
+      "site_rules": ["twitch"],
+      "ip_rules": []
     },
     {
       "name": "WhatsApp",
-      "process_names": [],
-      "domains": [
-        "whatsapp.com", "whatsapp.net", "wa.me", "c.whatsapp.net", 
-        "static.whatsapp.net", "web.whatsapp.com", "c.whatsapp.com"
-      ],
-      "domain_suffixes": [".whatsapp.com", ".whatsapp.net"],
-      "domain_keywords": ["whatsapp"],
-      "ip_cidrs": [
-        "103.116.195.0/24", "106.11.0.0/16"
-      ]
+      "process_names": ["WhatsApp.exe"],
+      "site_rules": ["whatsapp"],
+      "ip_rules": []
     },
     {
       "name": "ChatGPT",
       "process_names": [],
-      "domains": [
-        "openai.com", "chatgpt.com", "oaistatic.com", "oaiusercontent.com", 
-        "auth0.openai.com", "chat.openai.com", "api.openai.com",
-        "files.oaiusercontent.com", "tcr9i.chat.openai.com", "cdn.openai.com"
-      ],
-      "domain_suffixes": [
-        ".openai.com", ".chatgpt.com", ".oaistatic.com", ".oaiusercontent.com"
-      ],
-      "domain_keywords": ["openai", "chatgpt"],
-      "ip_cidrs": []
+      "site_rules": ["openai"],
+      "ip_rules": []
     },
     {
       "name": "Netflix",
       "process_names": [],
-      "domains": [
-        "netflix.com", "nflxext.com", "nflximg.com", "nflximg.net", 
-        "nflxso.net", "nflxvideo.net", "api.netflix.com", "assets.nflxext.com",
-        "uiboot.netflix.com", "secure.netflix.com"
-      ],
-      "domain_suffixes": [
-        ".netflix.com", ".nflxext.com", ".nflximg.com", 
-        ".nflxvideo.net", ".nflxso.net"
-      ],
-      "domain_keywords": ["netflix", "nflx"],
-      "ip_cidrs": [
-        "23.246.0.0/18", "37.77.184.0/21", "45.57.0.0/17", "64.120.128.0/17", "66.197.128.0/17"
-      ]
+      "site_rules": ["netflix"],
+      "ip_rules": []
     },
     {
-      "name": "Chrome",
-      "process_names": ["chrome.exe", "Google Chrome.exe"],
-      "domains": [],
-      "domain_suffixes": [],
-      "domain_keywords": [],
-      "ip_cidrs": []
-    },
-    {
-      "name": "Safari",
-      "process_names": ["Safari.exe"],
-      "domains": [],
-      "domain_suffixes": [],
-      "domain_keywords": [],
-      "ip_cidrs": []
+      "name": "TikTok",
+      "process_names": [],
+      "site_rules": ["tiktok"],
+      "ip_rules": []
     }
   ]
 }

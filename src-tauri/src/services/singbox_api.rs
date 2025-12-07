@@ -77,7 +77,6 @@ impl SingBoxClient {
     pub async fn close_all_connections(&self) -> Result<(), VisheraError> {
         let url = format!("{}/connections", self.base_url);
 
-        // ВАЖНО: Увеличиваем таймаут для этого запроса, так как закрытие может занять время
         let client = Client::builder()
             .timeout(Duration::from_secs(2))
             .build()
@@ -101,12 +100,9 @@ impl SingBoxClient {
         Ok(())
     }
 
-    // NEW: Очистка DNS кэша (FakeIP)
     pub async fn clear_dns_cache(&self) -> Result<(), VisheraError> {
-        // Sing-box (Clash API) endpoint для очистки DNS
         let url = format!("{}/cache/fakeip/flush", self.base_url);
 
-        // Этот эндпоинт может не существовать в некоторых версиях, поэтому игнорируем 404
         let resp = self
             .client
             .post(&url)
@@ -117,7 +113,6 @@ impl SingBoxClient {
         match resp {
             Ok(_) => Ok(()),
             Err(e) => {
-                // Логируем, но не фейлим, так как это опционально
                 log::debug!("DNS Flush warning (non-fatal): {}", e);
                 Ok(())
             }

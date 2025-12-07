@@ -4,7 +4,7 @@
 
 !define APP_NAME "Vishera"
 !define COMPANY_NAME "VisheraLTD" 
-!define VERSION "0.1.6"
+!define VERSION "0.1.9"
 
 Name "${APP_NAME}"
 OutFile "${APP_NAME}-setup.exe"
@@ -14,7 +14,6 @@ RequestExecutionLevel admin
 Var TempDependenciesDir
 
 Function .onInit
-    ; === СИСТЕМНЫЕ ПРОВЕРКИ ===
     ${IfNot} ${RunningX64}
         MessageBox MB_OK|MB_ICONSTOP "❌ Это приложение требует 64-битной версии Windows."
         Abort
@@ -53,32 +52,28 @@ FunctionEnd
 Section "Main Application" SEC01
     SetOutPath "$INSTDIR"
     
-    ; === СОЗДАНИЕ СТРУКТУРЫ ПАПОК ===
     CreateDirectory "$INSTDIR\resources"
     CreateDirectory "$INSTDIR\resources\scripts"
     CreateDirectory "$INSTDIR\logs"
     CreateDirectory "$INSTDIR\config"
-    CreateDirectory "$INSTDIR\configs"  ; Важная папка для process_routing.json
+    CreateDirectory "$INSTDIR\configs"
     
-    ; === КОПИРОВАНИЕ ОСНОВНЫХ ФАЙЛОВ (Exe Tauri) ===
     DetailPrint "📦 Копирование приложения..."
     File /r "..\target\release\*.exe"
     
-    ; === КОПИРОВАНИЕ КОНФИГУРАЦИЙ ===
-    ; Бекенд ищет их в папке 'configs' рядом с exe
     DetailPrint "📄 Копирование правил маршрутизации..."
     SetOutPath "$INSTDIR\configs"
     File "..\..\configs\custom_routing_ru.json"
     File "..\..\configs\process_routing.json"
+    ; SRS FILES
+    File "..\..\configs\geoip-ru.srs"
+    File "..\..\configs\geosite-ru.srs"
     
-    ; === КОПИРОВАНИЕ БИНАРНИКОВ (SING-BOX & WINTUN) ===
-    ; Бекенд ищет sing-box.exe в 'resources'
     DetailPrint "🔧 Копирование компонентов сети..."
     SetOutPath "$INSTDIR\resources"
     File "..\..\resources\sing-box.exe"
     File "..\..\resources\wintun.dll"
     
-    ; === КОПИРОВАНИЕ СКРИПТОВ ===
     DetailPrint "📜 Копирование сервисных скриптов..."
     SetOutPath "$INSTDIR\resources\scripts"
     File "..\..\resources\scripts\post_install.bat"
@@ -86,10 +81,8 @@ Section "Main Application" SEC01
     File "..\..\resources\scripts\repair.bat"
     File "..\..\resources\scripts\uninstall_helper.bat"
     
-    ; === СБРОС ПУТИ В КОРЕНЬ ===
     SetOutPath "$INSTDIR"
 
-    ; === ЯРЛЫКИ ===
     CreateDirectory "$SMPROGRAMS\${APP_NAME}"
     CreateShortCut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${APP_NAME}.exe"
     CreateShortCut "$SMPROGRAMS\${APP_NAME}\Диагностика.lnk" "$INSTDIR\resources\scripts\diagnostics.bat" "" "$INSTDIR\resources\scripts\diagnostics.bat" 0 SW_SHOWNORMAL
@@ -97,14 +90,11 @@ Section "Main Application" SEC01
     CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_NAME}.exe"
     CreateShortCut "$SMPROGRAMS\${APP_NAME}\Удаление.lnk" "$INSTDIR\uninstall.exe"
     
-    ; === УСТАНОВКА ЗАВИСИМОСТЕЙ ===
     Call InstallDependencies
     
-    ; === ПОСТ-УСТАНОВОЧНЫЙ СКРИПТ ===
     DetailPrint "⚡ Запуск пост-установочной настройки..."
     ExecWait '"$INSTDIR\resources\scripts\post_install.bat"'
     
-    ; === РЕЕСТР ===
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_NAME}" "$INSTDIR\${APP_NAME}.exe --minimized"
     WriteRegStr HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" "DisplayName" "${APP_NAME}"
     WriteRegStr HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}" "UninstallString" '"$INSTDIR\uninstall.exe"'
@@ -120,7 +110,6 @@ SectionEnd
 Function InstallDependencies
     SetOutPath "$TempDependenciesDir"
     
-    ; === 1. Visual C++ Redistributable ===
     DetailPrint "🔍 Проверка VC++ Redistributable..."
     ReadRegDWORD $0 HKLM "SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64" "Major"
     ${If} $0 >= 14
@@ -142,7 +131,6 @@ Function InstallDependencies
         ${EndIf}
     ${EndIf}
     
-    ; === 2. WebView2 Runtime ===
     DetailPrint "🔍 Проверка WebView2 Runtime..."
     ReadRegStr $0 HKLM "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" "pv"
     ${If} $0 != ""
@@ -166,7 +154,6 @@ Function InstallDependencies
         ${EndIf}
     ${EndIf}
     
-    ; === 3. WireGuard TUN driver ===
     DetailPrint "🔍 Проверка TUN драйвера..."
     ReadRegStr $0 HKLM "SOFTWARE\WireGuard" "Version"
     ${If} $0 != ""
@@ -187,16 +174,13 @@ Function InstallDependencies
         ${EndIf}
     ${EndIf}
     
-    ; === 4. Брандмауэр ===
     DetailPrint "🔧 Настройка брандмауэра..."
     nsExec::Exec 'netsh advfirewall firewall add rule name="${APP_NAME}" dir=in action=allow program="$INSTDIR\${APP_NAME}.exe" enable=yes profile=any'
     nsExec::Exec 'netsh advfirewall firewall add rule name="${APP_NAME}" dir=out action=allow program="$INSTDIR\${APP_NAME}.exe" enable=yes profile=any'
-    ; Путь к sing-box изменен на папку resources
     nsExec::Exec 'netsh advfirewall firewall add rule name="SingBox" dir=in action=allow program="$INSTDIR\resources\sing-box.exe" enable=yes profile=any'
     nsExec::Exec 'netsh advfirewall firewall add rule name="SingBox" dir=out action=allow program="$INSTDIR\resources\sing-box.exe" enable=yes profile=any'
     DetailPrint "✅ Правила брандмауэра добавлены."
     
-    ; Очистка
     DetailPrint "🧹 Очистка временных файлов..."
     RMDir /r "$TempDependenciesDir"
 FunctionEnd
@@ -217,36 +201,29 @@ Section "Uninstall"
     nsExec::Exec 'taskkill /F /IM "sing-box.exe"'
     Sleep 2000
     
-    ; Принудительное завершение через PowerShell
     nsExec::Exec 'powershell -Command "Get-Process | Where-Object {$_.ProcessName -like ''*sing-box*'' -or $_.ProcessName -like ''*Vishera*''} | Stop-Process -Force"'
     
-    ; Удаление файлов приложения
     Delete "$INSTDIR\*.exe"
     Delete "$INSTDIR\*.dll"
     Delete "$INSTDIR\*.json"
     
-    ; Удаление ресурсов и конфигов
     RMDir /r "$INSTDIR\resources"
     RMDir /r "$INSTDIR\configs"
     
     MessageBox MB_YESNO|MB_ICONQUESTION "Удалить логи и локальные настройки (AppData)?" IDNO skipLogsDelete
     RMDir /r "$INSTDIR\logs"
     RMDir /r "$INSTDIR\config"
-    ; Удаление данных в Roaming/Vishera (опционально, требует скрипта, так как переменная окружения APPDATA пользователя может отличаться от admin контекста uninstaller'а)
     skipLogsDelete:
     
     RMDir "$INSTDIR"
     
-    ; Удаление ярлыков
     Delete "$SMPROGRAMS\${APP_NAME}\*.lnk"
     RMDir "$SMPROGRAMS\${APP_NAME}"
     Delete "$DESKTOP\${APP_NAME}.lnk"
     
-    ; Удаление правил брандмауэра
     nsExec::Exec 'netsh advfirewall firewall delete rule name="${APP_NAME}"'
     nsExec::Exec 'netsh advfirewall firewall delete rule name="SingBox"'
     
-    ; Удаление из реестра
     DeleteRegKey HKLM "SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
     DeleteRegKey HKCU "Software\${COMPANY_NAME}\${APP_NAME}"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_NAME}"

@@ -1,5 +1,4 @@
 // src/lib.rs
-// Подавляем ворнинги, если компилятор решит, что unsafe не нужен
 #![allow(unused_unsafe)]
 
 pub mod api;
@@ -9,7 +8,6 @@ pub mod services;
 pub mod state;
 pub mod utils;
 
-// Re-exports for external usage
 pub use api::commands::*;
 pub use core::auth::AuthManager;
 pub use core::config::{RoutingMode, VisheraConfig};
@@ -33,18 +31,15 @@ use serde::Deserialize;
 use serde_json::json;
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
-// IMPORTS FOR TRAY AND WINDOW EVENTS
 use tauri::{
     menu::{Menu, MenuItem},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
     Manager, WindowEvent,
 };
-
-// --- Structures ---
 
 #[derive(Debug, serde::Deserialize)]
 pub struct CustomRuleRequest {
@@ -65,16 +60,14 @@ struct ProcessRoutingItem {
     #[serde(default)]
     process_names: Vec<String>,
     #[serde(default)]
+    site_rules: Vec<String>,
+    #[serde(default)]
+    ip_rules: Vec<String>,
+    #[serde(default)]
     domains: Vec<String>,
-    #[serde(default)]
-    domain_suffixes: Vec<String>,
-    #[serde(default)]
-    domain_keywords: Vec<String>,
     #[serde(default)]
     ip_cidrs: Vec<String>,
 }
-
-// --- Helpers ---
 
 pub fn get_app_data_dir() -> Result<PathBuf, VisheraError> {
     dirs::data_dir().map(|d| d.join("Vishera")).ok_or_else(|| {
@@ -101,48 +94,76 @@ pub fn get_app_data_file(filename: &str) -> Result<PathBuf, VisheraError> {
     Ok(dir.join(filename))
 }
 
-fn find_source_asset(filename: &str) -> Option<PathBuf> {
+fn find_source_asset(path_suffix: &str) -> Option<PathBuf> {
+    // Ищем в корне проекта (где лежит src-tauri)
     if let Ok(cwd) = std::env::current_dir() {
-        let dev_path = cwd.join("configs").join(filename);
-        if dev_path.exists() {
-            return Some(dev_path);
+        // Проверяем configs/ в текущей папке
+        let path1 = cwd.join("configs").join(path_suffix);
+        if path1.exists() {
+            return Some(path1);
         }
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(parent) = exe.parent() {
-            let prod_path = parent.join("configs").join(filename);
-            if prod_path.exists() {
-                return Some(prod_path);
-            }
-            let prod_path_up = parent.join("../configs").join(filename);
-            if prod_path_up.exists() {
-                return Some(prod_path_up);
-            }
+
+        // Проверяем ../configs (если запуск из src-tauri)
+        let path2 = cwd.join("../configs").join(path_suffix);
+        if path2.exists() {
+            return Some(path2);
         }
     }
     None
 }
 
+// Рекурсивное копирование (FIXED)
+fn copy_dir_all(src: impl AsRef<Path>, dst: impl AsRef<Path>) -> std::io::Result<()> {
+    fs::create_dir_all(&dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let ty = entry.file_type()?;
+        if ty.is_dir() {
+            copy_dir_all(entry.path(), dst.as_ref().join(entry.file_name()))?;
+        } else {
+            fs::copy(entry.path(), dst.as_ref().join(entry.file_name()))?;
+        }
+    }
+    Ok(())
+}
+
 fn ensure_static_configs() -> Result<(), VisheraError> {
     let target_dir = get_configs_dir()?;
-    let files_to_sync = vec!["process_routing.json", "custom_routing_ru.json"];
 
-    for filename in files_to_sync {
+    // 1. JSON конфиги
+    let json_files = vec!["process_routing.json", "custom_routing_ru.json"];
+    for filename in json_files {
         let target_path = target_dir.join(filename);
         if !target_path.exists() || cfg!(debug_assertions) {
             if let Some(source_path) = find_source_asset(filename) {
-                log::info!("⚙️ Syncing config '{}' to AppData...", filename);
-                if let Err(e) = fs::copy(&source_path, &target_path) {
-                    log::error!("Failed to copy config {}: {}", filename, e);
+                log::info!("⚙️ Syncing config '{}'...", filename);
+                let _ = fs::copy(&source_path, &target_path);
+            } else {
+                log::warn!("⚠️ Config '{}' not found in source.", filename);
+            }
+        }
+    }
+
+    // 2. Папки SRS (geoip, geosite)
+    let folders = vec!["geoip", "geosite"];
+    for folder in folders {
+        let target_folder = target_dir.join(folder);
+        // Всегда обновляем в дебаге, или если папки нет
+        if !target_folder.exists() || cfg!(debug_assertions) {
+            if let Some(source_folder) = find_source_asset(folder) {
+                log::info!("⚙️ Syncing SRS folder '{}'...", folder);
+                if let Err(e) = copy_dir_all(&source_folder, &target_folder) {
+                    log::error!("Failed to copy folder {}: {}", folder, e);
                 }
             } else {
                 log::warn!(
-                    "⚠️ Source config '{}' not found via relative paths.",
-                    filename
+                    "⚠️ SRS Folder '{}' not found in source. Routing may fail.",
+                    folder
                 );
             }
         }
     }
+
     Ok(())
 }
 
@@ -202,8 +223,6 @@ pub async fn init_vishera_backend() -> Result<(), VisheraError> {
     Ok(())
 }
 
-// --- API Logic Wrappers ---
-
 pub async fn auto_configure_dns() -> Result<DnsScanResult, VisheraError> {
     let tester = services::dns::DnsTester::new();
     tester.auto_configure_dns().await
@@ -220,9 +239,9 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
     let target_path = configs_dir.join("custom_routing.json");
 
     let mut matched_process_names = Vec::new();
+    let mut matched_geosite_tags = Vec::new();
+    let mut matched_geoip_tags = Vec::new();
     let mut matched_domains = Vec::new();
-    let mut matched_suffixes = Vec::new();
-    let mut matched_keywords = Vec::new();
     let mut matched_ip_cidrs = Vec::new();
 
     let process_db_path = configs_dir.join("process_routing.json");
@@ -232,7 +251,6 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
         if let Ok(content) = fs::read_to_string(&process_db_path) {
             if let Ok(root) = serde_json::from_str::<ProcessRoutingRoot>(&content) {
                 process_db = root.rules;
-                log::info!("📚 Loaded DB: {} defined services", process_db.len());
             }
         }
     }
@@ -244,19 +262,19 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
                 if !item.process_names.is_empty() {
                     matched_process_names.extend(item.process_names.clone());
                 }
+                if !item.site_rules.is_empty() {
+                    matched_geosite_tags.extend(item.site_rules.clone());
+                }
+                if !item.ip_rules.is_empty() {
+                    matched_geoip_tags.extend(item.ip_rules.clone());
+                }
                 if !item.domains.is_empty() {
                     matched_domains.extend(item.domains.clone());
-                }
-                if !item.domain_suffixes.is_empty() {
-                    matched_suffixes.extend(item.domain_suffixes.clone());
-                }
-                if !item.domain_keywords.is_empty() {
-                    matched_keywords.extend(item.domain_keywords.clone());
                 }
                 if !item.ip_cidrs.is_empty() {
                     matched_ip_cidrs.extend(item.ip_cidrs.clone());
                 }
-                log::info!("✅ Matched rule: '{}'", item.name);
+                log::info!("✅ Matched rule '{}'", item.name);
             }
         }
     }
@@ -273,12 +291,12 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
 
     matched_process_names.sort();
     matched_process_names.dedup();
+    matched_geosite_tags.sort();
+    matched_geosite_tags.dedup();
+    matched_geoip_tags.sort();
+    matched_geoip_tags.dedup();
     matched_domains.sort();
     matched_domains.dedup();
-    matched_suffixes.sort();
-    matched_suffixes.dedup();
-    matched_keywords.sort();
-    matched_keywords.dedup();
     matched_ip_cidrs.sort();
     matched_ip_cidrs.dedup();
 
@@ -286,10 +304,25 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
     rules.push(json!({ "protocol": "bittorrent", "outbound": "direct" }));
     rules.push(json!({ "type": "logical", "mode": "or", "rules": [ { "ip_is_private": true }, { "protocol": ["dns", "mdns", "ssdp", "llmnr"] }, { "process_name": ["svchost.exe", "System", "ntoskrnl.exe", "lsass.exe", "wininit.exe", "services.exe", "csrss.exe", "explorer.exe", "smartscreen.exe"] } ], "outbound": "direct" }));
 
-    let youtube_detected = matched_domains.iter().any(|d| d.contains("youtube"))
-        || matched_keywords.iter().any(|k| k.contains("youtube"));
-    if youtube_detected {
-        rules.push(json!({ "protocol": "udp", "port": 443, "domain_suffix": [".youtube.com", ".googlevideo.com"], "domain_keyword": ["youtube", "googlevideo"], "outbound": "block" }));
+    // Правила на основе SRS (папки)
+    if !matched_geosite_tags.is_empty() || !matched_geoip_tags.is_empty() {
+        let mut rule_set_list = Vec::new();
+
+        // Для каждого тега (например, "youtube") добавляем соответствующий идентификатор
+        // Мы предполагаем, что в config.rs мы будем искать файлы типа "geosite/youtube.srs"
+        // и регистрировать их под тегом "geosite-youtube"
+
+        for tag in matched_geosite_tags {
+            rule_set_list.push(format!("geosite:{}", tag));
+        }
+        for tag in matched_geoip_tags {
+            rule_set_list.push(format!("geoip:{}", tag));
+        }
+
+        rules.push(json!({
+            "rule_set": rule_set_list,
+            "outbound": "proxy"
+        }));
     }
 
     if !matched_process_names.is_empty() {
@@ -297,12 +330,6 @@ pub fn generate_custom_rule_config(req: CustomRuleRequest) -> Result<(), Vishera
     }
     if !matched_domains.is_empty() {
         rules.push(json!({ "domain": matched_domains, "outbound": "proxy" }));
-    }
-    if !matched_suffixes.is_empty() {
-        rules.push(json!({ "domain_suffix": matched_suffixes, "outbound": "proxy" }));
-    }
-    if !matched_keywords.is_empty() {
-        rules.push(json!({ "domain_keyword": matched_keywords, "outbound": "proxy" }));
     }
     if !matched_ip_cidrs.is_empty() {
         rules.push(json!({ "ip_cidr": matched_ip_cidrs, "outbound": "proxy" }));
@@ -353,7 +380,7 @@ pub async fn quick_disconnect() -> Result<VisheraStatus, VisheraError> {
 
 pub fn run() {
     if std::env::var("RUST_LOG").is_err() {
-        // --- FIX: THIS IS UNSAFE ---
+        #[allow(unused_unsafe)]
         unsafe {
             std::env::set_var("RUST_LOG", "info");
         }
